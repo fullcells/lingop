@@ -1,4 +1,4 @@
-export const LingoDexData_lastUpdated:string = "2026-11-23"
+export const LingoDexData_lastUpdated:string = "2026-11-26"
 export const LingoDexData_ownerSbId:string = "87a351b1-2321-4ff3-acd1-debe08e2d093";
 
 const LINGODEX_VARIANT_NUMBERS = [1, 2, 3, 4, 5] as const;
@@ -4705,8 +4705,8 @@ export const LingoDexData:LingoDexEntry[] = [
    "a5": "America",
    "i1": "{\"type\":\"lingodex\",\"key\":\"india elephant\"}",
    "i2": "{\"type\":\"lingodex\",\"key\":\"france cheese\"}",
-   "i3": "{\"type\":\"lingodex\",\"key\":\"people speak japanese language\"}",
-   "i4": "{\"type\":\"lingodex\",\"key\":\"people speak german language\"}",
+   "i3": "{\"type\":\"lingodex\",\"key\":\"people speak german language\"}",
+   "i4": "{\"type\":\"lingodex\",\"key\":\"people speak japanese language\"}",
    "i5": "{\"type\":\"lingodex\",\"key\":\"people speak english language burger\"}"
  },
  {
