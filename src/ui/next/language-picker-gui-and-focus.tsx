@@ -35,6 +35,7 @@ export type LanguagePickerGuiAndFocusProps = {
   labelsMode?: LanguagePickerGuiAndFocusLabelsMode; // Temporary approach to labelsMode, retained while its two consumers still need distinct wording/iconography.
   shouldFocusLangNotEqualGuiLang?: boolean; // Discourages, but does not guarantee, non-equals (e.g. a user could manually navigate to /ja/ja).
   shouldHaveConfirmationStep?: boolean;
+  /** Options with an href navigate natively without calling onFocusLangChange. */
   renderAsLinks?: boolean;
   /** Consumer-owned route construction, including any path suffix that should survive a language change. */
   getFocusLangHref?: (input: {
@@ -478,7 +479,6 @@ function LanguagePickerFocus({
                 data-selected={isSelected || undefined}
                 aria-current={isSelected ? "page" : undefined}
                 href={href}
-                onClick={handleSelection}
               >
                 {content}
               </a>
