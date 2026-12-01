@@ -9,7 +9,7 @@ import {
 } from "react";
 
 import { useOAT } from "../../oat/react/index.js";
-import { useOptionalLingopClientData } from "./lingop-client-data-provider.js";
+import { useOptionalLingopClientData } from "../../react/lingop-client-data-context.js";
 
 const GOOGLE_IDENTITY_SCRIPT_ID = "lingop-google-identity-services";
 const GOOGLE_IDENTITY_SCRIPT_URL = "https://accounts.google.com/gsi/client";
@@ -122,7 +122,7 @@ export enum CampLingoAuthFormMode {
 }
 
 export type CampLingoAuthFormProps = {
-  /** @deprecated Configure this once on LingopClientDataProvider instead. */
+  /** Pass a browser client for a standalone form, or use LingopClientDataProvider. */
   supabaseClient?: CampLingoAuthSupabaseClient;
   guiLang: string;
   initialMode?: CampLingoAuthFormMode;
@@ -145,7 +145,7 @@ function requireAuthSupabaseClient(
 ): CampLingoAuthSupabaseClient {
   if (!client) {
     throw new Error(
-      "CampLingoAuthForm requires a Supabase client from LingopClientDataProvider",
+      "CampLingoAuthForm requires a Supabase client through its supabaseClient prop or LingopClientDataProvider",
     );
   }
   return client as CampLingoAuthSupabaseClient;
@@ -192,10 +192,9 @@ function FieldIcon({ type }: { type: "email" | "password" }) {
 /**
  * Camp Lingo's shared browser login/signup form.
  *
- * The consumer configures its browser Supabase client on
- * LingopClientDataProvider and supplies the current GUI language. Lingop owns
- * the common Camp Lingo branding, auth behavior, OAT source strings, and
- * Google Identity Services integration.
+ * The consumer supplies the current GUI language and a browser Supabase
+ * client through the prop or LingopClientDataProvider. Lingop owns the
+ * branding, auth behavior, OAT source strings, and Google integration.
  */
 export function CampLingoAuthForm({
   supabaseClient,

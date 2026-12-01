@@ -457,17 +457,18 @@ Backend-provided phonetics still take precedence over these local fallbacks.
 
 `CampLingoAuthForm` is the shared Camp Lingo browser login/signup UI. It owns the common Camp Lingo branding and labels, email/password flows, Google Identity Services integration, and forgot-password destination. It uses basic DOM elements and stable class names so consumers can override its appearance without taking on a UI-framework dependency.
 
-The form uses the browser-configured Supabase client from `LingopClientDataProvider`; the consumer supplies its current GUI language. Lingop does not create or configure Supabase itself, and the form is currently part of `lingop/ui/next`, not the React Native UI.
+Use `lingop/ui/next/camp-lingo-auth-form` for sign-in pages that load the form on its own. It keeps unrelated Lingop UI out of the login bundle. Wrap the form in `OATDataProvider` and supply the current GUI language. Pass your browser Supabase client directly for a standalone form. In apps already using `LingopClientDataProvider`, the form can share its client.
 
 ```tsx
 import {
   CampLingoAuthForm,
   CampLingoAuthFormMode,
-} from "lingop/ui/next";
+} from "lingop/ui/next/camp-lingo-auth-form";
 import "lingop/ui/next/camp-lingo-auth-form.css";
 
 <CampLingoAuthForm
   guiLang={guiLang}
+  supabaseClient={browserClient}
   initialMode={CampLingoAuthFormMode.LOG_IN}
   onSuccessfulAuth={(mode) => handleSuccessfulAuth(mode)}
 />;

@@ -1,9 +1,7 @@
 "use client";
 
 import {
-  createContext,
   useEffect,
-  useContext,
   useMemo,
   type ReactNode,
 } from "react";
@@ -14,20 +12,18 @@ import {
   createManagedLingoDataClient,
   type CreateLingoDataClientOptions,
   type LingoDataClient,
-  type SupabaseLingoDataClient,
 } from "../core/lingo-data-client.js";
 import type { APIVoiceAccessProfile, RecordedSpeechVoice } from "../speech/shared.js";
-import type { BackendTarget } from "../core/backend-api.js";
+import {
+  LingopClientDataContext,
+  useOptionalLingopClientData,
+  type LingopClientDataContextType,
+} from "./lingop-client-data-context.js";
 
-export type LingopClientDataContextType = {
-  lingopClient: LingoDataClient;
-  supabaseClient: SupabaseLingoDataClient | undefined;
-  useStagingBackend: boolean;
-  backendTarget?: BackendTarget | undefined;
-  recordedVoices?: readonly RecordedSpeechVoice[] | undefined;
-  /** Consumer-owned entitlement policy for cloud speech voices. */
-  apiVoiceAccessProfile: APIVoiceAccessProfile;
-};
+export {
+  useOptionalLingopClientData,
+  type LingopClientDataContextType,
+} from "./lingop-client-data-context.js";
 
 export type LingopClientDataProviderProps = CreateLingoDataClientOptions & {
   children: ReactNode;
@@ -40,10 +36,6 @@ export type LingopClientDataProviderProps = CreateLingoDataClientOptions & {
   /** Central billing service; override for sandbox/local testing. */
   billingApiBaseUrl?: string;
 };
-
-const LingopClientDataContext = createContext<
-  LingopClientDataContextType | undefined
->(undefined);
 
 /**
  * Owns one long-lived LingoDataClient for a React subtree.
@@ -109,21 +101,13 @@ export function LingopClientDataProvider({
 }
 
 export function useLingopClientData(): LingopClientDataContextType {
-  const context = useContext(LingopClientDataContext);
+  const context = useOptionalLingopClientData();
   if (!context) {
     throw new Error(
       "useLingopClientData must be used within a LingopClientDataProvider",
     );
   }
   return context;
-}
-
-// Internal migration helper. Package UI can retain explicit-client fallbacks
-// while consumers move their shared configuration to the provider.
-export function useOptionalLingopClientData():
-  | LingopClientDataContextType
-  | undefined {
-  return useContext(LingopClientDataContext);
 }
 
 /** Internal bridge for UI props retained during provider migration. */

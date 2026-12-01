@@ -7,7 +7,7 @@ import React, {
   useState,
   type ReactNode,
 } from "react";
-import { ilike } from "../../core/misc.js";
+import { ilike } from "../../utils/string.js";
 import type { AnnotatedText } from "../../core/annotation/types.js";
 import { OAT_SOURCE_LANG } from "../constants.js";
 import type {

@@ -30,6 +30,19 @@ try {
   execFileSync(process.execPath, ["--input-type=module", "-e", 'await import("lingop/utils/string"); await import("lingop/stroke-order"); await import("lingop/content/lingodex"); const images = await import("lingop/images"); if (typeof images.createImageClient !== "function") throw new Error("Missing image client export");'], { cwd: consumer, stdio: "inherit" });
   execFileSync(process.execPath, ["--input-type=module", "-e", `
     import assert from "node:assert/strict";
+    import { registerHooks } from "node:module";
+    registerHooks({
+      resolve(specifier, context, nextResolve) {
+        assert.doesNotMatch(specifier, /(?:lingo-data-client\\.js$|^(?:wink-lemmatizer|phonemizer|html2canvas)$)/,
+          "Standalone sign-in should load without language or rendering dependencies");
+        return nextResolve(specifier, context);
+      },
+    });
+    const { CampLingoAuthForm } = await import("lingop/ui/next/camp-lingo-auth-form");
+    assert.equal(typeof CampLingoAuthForm, "function");
+  `], { cwd: consumer, stdio: "inherit" });
+  execFileSync(process.execPath, ["--input-type=module", "-e", `
+    import assert from "node:assert/strict";
     import { localStrokeDataProvider } from "lingop/stroke-order";
     // Exercise the browser loader against the static modules in the installed tarball.
     const moduleURL = new URL("./browser-provider.js", import.meta.resolve("lingop/stroke-order"));
