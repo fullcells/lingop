@@ -14,6 +14,8 @@ import {
   useLingopClientData as useLegacyClient,
 } from "../ui/next/lingop-client-data-provider.js";
 import { useSupabaseSignedInStatus as useLegacyAuth } from "../ui/next/supabase-auth.js";
+import { OATDataProvider } from "../oat/react/index.js";
+import { CampLingoAuthForm, CampLingoAuthFormMode } from "../ui/next/camp-lingo-auth-form.js";
 import { useLingopClientDataOrCreate } from "./lingop-client-data-provider.js";
 
 type User = { id: string; email: string };
@@ -80,6 +82,55 @@ it("shares the legacy context and preserves client caches when voice policy chan
   expect(context.lingopClient).toBe(client);
   await act(async () => tree!.update(element("ALL", true)));
   expect(context.lingopClient).not.toBe(client);
+});
+
+it.each(["provider", "standalone", "override"])("submits the auth form with the %s client", async (mode) => {
+  const makeAuth = () => ({
+    signInWithPassword: vi.fn(async () => ({ error: null })),
+    signUp: vi.fn(async () => ({ error: null })),
+    signInWithIdToken: vi.fn(async () => ({ error: null })),
+  });
+  const providerAuth = makeAuth();
+  const providerClient = makeSupabase().client;
+  Object.assign(providerClient.auth, providerAuth);
+  const explicitAuth = makeAuth();
+  const onSuccessfulAuth = vi.fn();
+  const form = (
+    <OATDataProvider
+      initialOATranslationsByLang={null}
+      guiLang="en"
+      focusLang={null}
+      loaders={{ loadTranslations: async () => ({}), loadStaticAnnotations: async () => ({}) }}
+    >
+      <CampLingoAuthForm
+        guiLang="en"
+        isGoogleAuthVisible={false}
+        supabaseClient={mode === "provider" ? undefined : { auth: explicitAuth }}
+        onSuccessfulAuth={onSuccessfulAuth}
+      />
+    </OATDataProvider>
+  );
+
+  await act(async () => {
+    tree = create(mode === "standalone" ? form : (
+      <LingopClientDataProvider supabaseClient={providerClient}>{form}</LingopClientDataProvider>
+    ));
+  });
+  const credentials = { email: "learner@example.test", password: "example-password" };
+  await act(async () => {
+    for (const [name, value] of Object.entries(credentials)) {
+      tree!.root.findByProps({ name }).props.onChange({ target: { value } });
+    }
+  });
+  await act(async () => {
+    await tree!.root.findByType("form").props.onSubmit({ preventDefault() {} });
+  });
+  const [selected, fallback] = mode === "provider"
+    ? [providerAuth, explicitAuth]
+    : [explicitAuth, providerAuth];
+  expect(selected.signInWithPassword).toHaveBeenCalledExactlyOnceWith(credentials);
+  expect(fallback.signInWithPassword).not.toHaveBeenCalled();
+  expect(onSuccessfulAuth).toHaveBeenCalledExactlyOnceWith(CampLingoAuthFormMode.LOG_IN);
 });
 
 it("replaces provider caches when the backend changes and honors a target-only override", async () => {
