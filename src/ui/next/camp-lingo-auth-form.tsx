@@ -19,7 +19,10 @@ const CAMP_LINGO_ICON_URL =
   "https://camplingo.com/camplingo/favicon/favicon-96x96.png";
 
 type AuthErrorLike = { message?: string } | string | null | undefined;
-type AuthResult = Promise<{ error?: AuthErrorLike }>;
+type AuthResult = Promise<{
+  data?: { session?: unknown } | null;
+  error?: AuthErrorLike;
+}>;
 
 export type CampLingoAuthSupabaseClient = {
   auth: {
@@ -126,7 +129,13 @@ export type CampLingoAuthFormProps = {
   supabaseClient?: CampLingoAuthSupabaseClient;
   guiLang: string;
   initialMode?: CampLingoAuthFormMode;
-  onSuccessfulAuth?: (authMode: CampLingoAuthFormMode) => void;
+  /**
+   * Runs once a sign-in succeeds. The form stays busy afterwards, while the
+   * consumer navigates or closes it; a returned promise that rejects, or a
+   * thrown error, shows the error and releases the form. A sign-up still
+   * waiting on email confirmation has no session and releases the form.
+   */
+  onSuccessfulAuth?: (authMode: CampLingoAuthFormMode) => void | Promise<void>;
   hideLoginSignupModeSwitcher?: boolean;
   /** Temporarily used by legacy OA/OS consumers that disable Google auth. */
   isGoogleAuthVisible?: boolean;
@@ -260,26 +269,24 @@ export function CampLingoAuthForm({
           client_id: GOOGLE_CLIENT_ID,
           callback: (response) => {
             if (!response.credential) return;
+            const credential = response.credential;
             setLoading(true);
             setErrorMessage("");
-            void authSupabaseClient.auth
-              .signInWithIdToken({
-                provider: "google",
-                token: response.credential,
-              })
-              .then(({ error }) => {
-                if (error) {
-                  console.error("Continue-with-Google Error:", error);
-                  setErrorMessage(authErrorMessage(error));
-                  return;
-                }
-                onSuccessfulAuthRef.current?.(modeRef.current);
-              })
-              .catch((error: unknown) => {
+            void (async () => {
+              try {
+                const { error } = await authSupabaseClient.auth.signInWithIdToken({
+                  provider: "google",
+                  token: credential,
+                });
+                if (error) throw error;
+                // Stays busy on success: see handleSubmit.
+                await onSuccessfulAuthRef.current?.(modeRef.current);
+              } catch (error) {
                 console.error("Continue-with-Google Error:", error);
                 setErrorMessage(authErrorMessage(error as AuthErrorLike));
-              })
-              .finally(() => setLoading(false));
+                setLoading(false);
+              }
+            })();
           },
         });
         button.replaceChildren();
@@ -315,8 +322,12 @@ export function CampLingoAuthForm({
     }
 
     setLoading(true);
+    // A sign-in that opened a session keeps the form busy until the consumer
+    // navigates away or unmounts it, so the page never looks idle between a
+    // successful tap and the next screen.
+    let signedIn = false;
     try {
-      const { error } =
+      const { data, error } =
         mode === CampLingoAuthFormMode.LOG_IN
           ? await authSupabaseClient.auth.signInWithPassword({ email, password })
           : await authSupabaseClient.auth.signUp({ email, password });
@@ -335,13 +346,15 @@ export function CampLingoAuthForm({
         return;
       }
 
-      onSuccessfulAuth?.(mode);
+      signedIn = mode === CampLingoAuthFormMode.LOG_IN || Boolean(data?.session);
+      await onSuccessfulAuth?.(mode);
       // NOTE: Stripe-Customer-Existence takes a while for stripe.customers.search to recognize (30s+) - e.g. for checking subscriptions.
       // NOTE: Historically, for OA/OS: This will navigate to /os/index.tsx with 'from=signup' var, which causes /os/index.tsx's getServerSideProps to trigger '@/utils/serverOnly/createNewUserAssets'.
     } catch (error) {
+      signedIn = false;
       setErrorMessage(authErrorMessage(error as AuthErrorLike));
     } finally {
-      setLoading(false);
+      if (!signedIn) setLoading(false);
     }
   }
 

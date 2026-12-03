@@ -474,6 +474,8 @@ import "lingop/ui/next/camp-lingo-auth-form.css";
 />;
 ```
 
+After a successful sign-in the form keeps its spinner and disabled button until the consumer navigates away or unmounts it, so there is no idle-looking gap while the next screen loads. `onSuccessfulAuth` may return a promise: if it rejects (or throws), the form shows the error and becomes usable again. A sign-up that is still waiting on email confirmation has no session, so the form is released for it.
+
 The stylesheet provides the default Camp Lingo appearance. Consumers can override the `lingop-camp-lingo-auth-form*` classes or pass an additional root `className`.
 
 ## Word Lists V3 selector and view in Next.js
