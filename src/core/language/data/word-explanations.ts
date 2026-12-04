@@ -35,6 +35,7 @@ export const wordExplanationsByLang: WordExplanationsByLang = {
     "地下": "“on the ground or floor” / “ground floor” - Not to be confused with 'basement level' which is the Mandarin Mainland definition of 地下, whereas HK Cantonese speakers use '地庫' for basement",
     "頂": "“top” / “to prop up” / Classifier for overhead things like hats and mosquito nets",
     "嚟㗎": "“it is so / is / exists / 🙂‍↕️” / If after a 'place' or 'where' (邊度), '嚟' means “from”",
+    "嚟嘅": "“it is (a …)” – identifies or describes what something is (係乜嘢嚟嘅？ “what is it?”) / If after a 'place' or 'where' (邊度) or 由, '嚟' means “come from” / If a noun follows, it links a description to it: “(that) came / comes” (第一次嚟嘅遊客 “tourists who came for the first time”)",
     "起上嚟": "Follows a verb to mean, “upon an (action) occurring”",
     "嚟": "[v] \"arrive\" / [place→嚟] \"come from (place)\" / [use→tool→嚟] \"in order to\" / [final particle] \"become / has just been / it is so\"",
     "我/你/佢/我哋/你哋/佢哋": "When Personal Pronouns are followed by a 'classifier' or '嘅', they become possessive ('s)",
