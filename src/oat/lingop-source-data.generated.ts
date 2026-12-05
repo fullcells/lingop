@@ -20,6 +20,7 @@ export const lingopOATSourceData: OATSourceData = {
       "Back",
       "Back to plans",
       "Background Words",
+      "Beta",
       "Billing is temporarily unavailable. Please try again.",
       "Browser Voices",
       "Browser Voices load faster. Cloud Voices are usually higher quality.",
