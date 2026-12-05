@@ -17,6 +17,13 @@ describe("English prepared spelling", () => {
     expect(result.tokens[0]?.map(p => p.sourcePartIndices)).toEqual([[0], [0], [1], [2], [2]]);
   });
 
+  it("puts dots only beside the visible cue in Good Afternoon", async () => {
+    const greeting: AnnotatedToken = { text: "Good Afternoon", isWord: 1,
+      phoneticToken: [["Good", "G UH1 D"], [" "], ["Afternoon", "AE2 F T ER0 N UW1 N"]] };
+    const result = await getAnnotatedSpelling({ lang: "en", tokens: [greeting] }, system);
+    expect(result.tokens[0]?.map(part => part.chars + (part.dotAfter ? "·" : "")).join("")).toBe("G·oo·d Afternoon");
+  });
+
   it("gives the full target reading for a diff with no visible changes", async () => {
     const result = await getAnnotatedSpelling({ lang: "en", tokens: [word] }, system,
       { mode: "diff", source: "us", target: "us" });

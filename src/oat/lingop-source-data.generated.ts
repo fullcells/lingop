@@ -107,6 +107,7 @@ export const lingopOATSourceData: OATSourceData = {
       "Preview",
       "Re-Type Password",
       "Reading Guide",
+      "Recommended",
       "Recommended for this app",
       "Reference price",
       "Replay",

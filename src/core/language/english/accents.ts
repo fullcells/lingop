@@ -54,6 +54,7 @@ export function parseEnglishPreferences(value: unknown): EnglishSpellingPreferen
     const accent = stored[key];
     if (typeof accent === "string" && Object.hasOwn(englishAccents, accent)) result[key] = accent as EnglishAccent;
   }
+  if (result.source === result.target) result.target = result.source === "british" ? "us" : "british";
   return result;
 }
 
