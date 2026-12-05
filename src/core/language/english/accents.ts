@@ -1,14 +1,14 @@
 import { SpellingSystem } from "../spelling-systems.js";
 
 export const englishAccents = {
-  us: { label: "US 🇺🇸", voice: "gmw/en-US" },
-  british: { label: "UK English 🇬🇧", voice: "gmw/en" },
-  rp: { label: "BBC English 🇮🇳🇵🇰🇿🇦🇭🇰🇸🇬🇳🇬🇲🇾🇧🇩🇰🇪🇿🇼🇹🇿🇺🇬🇿🇲🇱🇰🇬🇭🇫🇯", voice: "gmw/en-GB-x-rp" },
-  scottish: { label: "Scotland 🏴󠁧󠁢󠁳󠁣󠁴󠁿", voice: "gmw/en-GB-scotland" },
-  caribbean: { label: "Caribbean 🇯🇲🇹🇹🇧🇸🇬🇾🇧🇧🇧🇿🇬🇩🇱🇨🇦🇬🇻🇨🇩🇲🇰🇳🇰🇾🇹🇨🇻🇬🇲🇸🇦🇮", voice: "gmw/en-029" },
-  lancaster: { label: "Lancastrian (Northern England)", voice: "gmw/en-GB-x-gbclan" },
-  midlands: { label: "West Midlands (Central England)", voice: "gmw/en-GB-x-gbcwmd" },
-  nyc: { label: "New York City English 🇺🇸", voice: "gmw/en-US-nyc" },
+  us: { label: "US", detail: "🇺🇸", voice: "gmw/en-US" },
+  british: { label: "UK English", detail: "🇬🇧", voice: "gmw/en" },
+  rp: { label: "BBC English", detail: "🇮🇳🇵🇰🇿🇦🇭🇰🇸🇬🇳🇬🇲🇾🇧🇩🇰🇪🇿🇼🇹🇿🇺🇬🇿🇲🇱🇰🇬🇭🇫🇯", voice: "gmw/en-GB-x-rp" },
+  scottish: { label: "Scotland", detail: "🏴󠁧󠁢󠁳󠁣󠁴󠁿", voice: "gmw/en-GB-scotland" },
+  caribbean: { label: "Caribbean", detail: "🇯🇲🇹🇹🇧🇸🇬🇾🇧🇧🇧🇿🇬🇩🇱🇨🇦🇬🇻🇨🇩🇲🇰🇳🇰🇾🇹🇨🇻🇬🇲🇸🇦🇮", voice: "gmw/en-029" },
+  lancaster: { label: "Lancastrian", detail: "Northern England", voice: "gmw/en-GB-x-gbclan" },
+  midlands: { label: "West Midlands", detail: "Central England", voice: "gmw/en-GB-x-gbcwmd" },
+  nyc: { label: "New York City English", detail: "🇺🇸", voice: "gmw/en-US-nyc" },
 } as const;
 
 export type EnglishAccent = keyof typeof englishAccents;

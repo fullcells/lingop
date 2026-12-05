@@ -165,7 +165,8 @@ function AccentField({ label, value, excluded, onChange }: {
     open, onOpenChange: setOpen, placement: "bottom-start", whileElementsMounted: autoUpdate,
     middleware: [offset(4), flip(), shift({ padding: 6 }), size({
       padding: 6,
-      apply({ availableHeight, availableWidth, elements }) {
+      apply({ availableHeight, availableWidth, elements, rects }) {
+        elements.floating.style.setProperty("--english-accent-trigger-width", rects.reference.width + "px");
         elements.floating.style.maxHeight = Math.max(0, availableHeight) + "px";
         elements.floating.style.maxWidth = Math.max(0, availableWidth) + "px";
       },
@@ -205,16 +206,25 @@ function AccentField({ label, value, excluded, onChange }: {
     return <button key={key} type="button" role="option" aria-selected={key === value} disabled={key === excluded}
       tabIndex={i === activeIndex ? 0 : -1} ref={node => { buttons.current[i] = node; }}
       {...getItemProps({ onClick: () => { onChange(key); setOpen(false); } })}>
-      {englishAccents[key].label}
+      <span className="english-accent-option-copy">
+        <span>{englishAccents[key].label}</span>
+        <small>{englishAccents[key].detail}</small>
+      </span>
+      {key === value && <SelectedIcon />}
     </button>;
   };
   return <div className="english-accent-field">
-    <span id={id}>{label}</span>
+    <span className="english-accent-caption">
+      <span id={id}>{label}</span>
+      {value !== "us" && <small id={id + "-status"}>{OAT("Beta")}</small>}
+    </span>
     <button type="button" className="english-accent-trigger" ref={refs.setReference}
-      {...getReferenceProps({ "aria-labelledby": id + " " + id + "-value" })}>
-      <span id={id + "-value"}>{englishAccents[value].label}</span><span aria-hidden="true">▾</span>
+      {...getReferenceProps({
+        "aria-labelledby": id + " " + id + "-value",
+        "aria-describedby": value !== "us" ? id + "-status" : undefined,
+      })}>
+      <span id={id + "-value"}>{englishAccents[value].label}</span><span className="english-accent-chevron" aria-hidden="true" />
     </button>
-    {value !== "us" && <small>{OAT("Rules-based • Beta")}</small>}
     {open && <FloatingFocusManager context={context} modal={false} initialFocus={-1}>
       <div className="english-accent-options" ref={refs.setFloating} style={floatingStyles}
         {...getFloatingProps({ "aria-labelledby": id })}>
@@ -247,7 +257,11 @@ function EnglishSpellingControls({ system }: { system: SpellingSystem }) {
     {prefs.mode === "one"
       ? <AccentField label={OAT("Accent")} value={prefs.accent} onChange={accent => update({ accent })} />
       : <>
-        <AccentField label={OAT("Source accent")} value={prefs.source} excluded={prefs.target} onChange={source => update({ source })} />
+        <AccentField
+          label={OAT("Source accent")}
+          value={prefs.source}
+          onChange={source => update(source === prefs.target ? { source, target: prefs.source } : { source })}
+        />
         <AccentField label={OAT("Target accent")} value={prefs.target} excluded={prefs.source} onChange={target => update({ target })} />
       </>}
   </div>;
