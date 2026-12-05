@@ -27,9 +27,9 @@ describe("SpellingSystemPicker option policy", () => {
       SpellingSystem.YUE_JYUTPING,
     ]);
     expect(getSpellingSystemPickerOptions("en", true)).toEqual([
-      SpellingSystem.EN_WIKI,
+      SpellingSystem.EN_CL_PHONEMES,
       SpellingSystem.EN_CL_DIACRITICS,
-      SpellingSystem.EN_CL_DIACRITICS_BRE,
+      SpellingSystem.EN_WIKI,
       SpellingSystem.EN_IPA,
     ]);
   });
@@ -41,8 +41,8 @@ describe("SpellingSystemPicker option policy", () => {
       SpellingSystem.YUE_IPA,
     ]);
     expect(getSpellingSystemSegmentOptions("en")).toEqual([
+      SpellingSystem.EN_CL_PHONEMES,
       SpellingSystem.EN_CL_DIACRITICS,
-      SpellingSystem.EN_WIKI,
       SpellingSystem.EN_IPA,
     ]);
     expect(getSpellingSystemSegmentOptions("ja")).toEqual([

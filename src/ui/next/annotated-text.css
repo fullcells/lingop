@@ -266,3 +266,24 @@
   .phonic-spelling[data-empty="true"] {
   display: none;
 }
+
+.token-phonics[data-camp-phonemes] {
+  column-gap: 0 !important;
+  align-items: flex-end !important;
+}
+.token-phonics[data-camp-phonemes] > .phonic[data-span-dot] {
+  position: relative;
+  margin-inline-end: 0.32em;
+}
+.phonic[data-span-dot]::after {
+  content: "·" / "";
+  position: absolute;
+  inset-inline-start: 100%;
+  inset-block-end: 0;
+  width: 0.32em;
+  text-align: center;
+  line-height: 1;
+  opacity: 0.65;
+  pointer-events: none;
+  user-select: none;
+}

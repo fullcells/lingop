@@ -210,3 +210,25 @@
     transition: none;
   }
 }
+
+.english-spelling-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.8rem;
+}
+.english-accent-field {
+  display: grid;
+  align-content: start;
+  gap: 0.25rem;
+  min-width: 0;
+  flex: 1 1 8rem;
+}
+.english-accent-field select {
+  width: 100%;
+  border: 1px solid var(--lingop-spelling-picker-border);
+  border-radius: 0.375rem;
+  padding: 0.4rem;
+  font: inherit;
+  color: inherit;
+  background: var(--lingop-spelling-picker-surface);
+}

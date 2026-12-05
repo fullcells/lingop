@@ -1857,6 +1857,16 @@ migration or automatic consumer data switch occurs when installing this release.
 
 Use `getAnnotatedSpelling(annotation, spellingSystem)` from `lingop/core/language` for a complete annotation. It returns `text` plus per-token parts containing `chars`, `spelling`, `sourcePartIndices` and `unresolved`. Source annotations, glosses and word boundaries are never rewritten. WanaKana performs kana/romaji conversion; the shared adapter carries neighbouring kana context and retains alignment for doubled consonants, contracted kana, n separators and long vowels. An indivisible multi-character source reading remains indivisible. Missing kanji readings remain unresolved, while kana can read themselves.
 
+English web readers default to Camp Lingo Phonemes with the US accent. The shared picker stores independent choices for One Accent, the Accent Diff pair, and Camp Lingo Diacritics in browser local storage. To prepare the same display outside the picker, pass an English reading to the formatter:
+
+```ts
+const spelling = await getAnnotatedSpelling(annotation, SpellingSystem.EN_CL_PHONEMES, {
+  mode: "diff", source: "us", target: "british",
+});
+```
+
+Use `{ mode: "one", accent: "us" }` for a single accent. US uses the annotation’s first dictionary reading and falls back to the US rules for missing readings. The original token retains its gloss and the prepared result keeps the full target reading in `text`. Dots are visual word-internal separators in One Accent.
+
 Pass the result as `preparedSpelling` to the Next or React Native `AnnotatedTextView` for build-time/SSR formatting. Both also accept an explicit `spellingSystem`; the Next view otherwise uses existing preferences. The Phaser view accepts the same prepared model as its final constructor or `setAnnotatedText` argument. Live Next rendering, `getSpelling()`, HTML-table exports and prepared renderers share the same conversion. Duplicate ruby is hidden only in the display layer; the full pronunciation remains available for copy/export and spelling-only views.
 
 `getSpellingContent` remains compatible for standalone parts, but cannot infer neighbours that were not passed to it. Sequence consumers should migrate to `getAnnotatedSpelling`; do not concatenate or overwrite their original `phoneticToken` to work around Japanese context.

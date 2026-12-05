@@ -9,7 +9,7 @@ import { arpabetToIPA } from "./arpabet-to-ipa.js";
 import { jyutpingToIPA } from "./canto-jyutping-to-ipa.js";
 import { ipaToEnWikiRespelling } from "./ipa-to-en-wiki.js";
 import { SpellingSystem } from "./spelling-systems.js";
-import { wordNIpaToCLDiacritics } from "./word-and-ipa-to-cl-diacritics.js";
+import { isCampEnglishSystem, legacyDiacriticAccents } from "./english/accents.js";
 
 const EMPTY_SPACE = "\u00A0";
 
@@ -104,30 +104,17 @@ export async function getSpellingContent(
 
   // EN
   if (ilike(lang, "en")) {
+    if (spellingSystem && isCampEnglishSystem(spellingSystem)) {
+      const { prepareEnglishSpelling } = await import("./english/prepare.js");
+      const result = await prepareEnglishSpelling({
+        lang, tokens: [{ text: phoneticPartChars, isWord: 1, phoneticToken: [phoneticPart] }],
+      }, spellingSystem, { mode: "one", accent: legacyDiacriticAccents[spellingSystem] ?? "us" });
+      return result.text;
+    }
     // ARPABET - RAW DATA
     if (spellingSystem === SpellingSystem.EN_ARPABET_CMU) {
       // Tidy up display.
       phoneticPartSpelling = phoneticPartSpelling.replaceAll(" ", "·");
-    }
-
-    // IPA-BASED FORMATS (ESPEAK) (Local Computation)
-    if (spellingSystem?.startsWith("EN_CL_DIACRITICS_")) {
-      const { phonemize } = await import("phonemizer");
-      const enWord = phoneticPartChars;
-      const espeakMap: Partial<Record<SpellingSystem, string>> = {
-        [SpellingSystem.EN_CL_DIACRITICS_BRE]: "en-gb",
-        [SpellingSystem.EN_CL_DIACRITICS_RP]: "en-gb-x-rp",
-        [SpellingSystem.EN_CL_DIACRITICS_SCOTLAND]: "en-gb-scotland",
-        [SpellingSystem.EN_CL_DIACRITICS_CARIBBEAN]: "en-029",
-        [SpellingSystem.EN_CL_DIACRITICS_LANCASTER]: "en-gb-x-gbclan",
-        [SpellingSystem.EN_CL_DIACRITICS_WEST_MIDLANDS]: "en-gb-x-gbcwmd",
-      };
-      const espeakLangCode = espeakMap[spellingSystem];
-      const phonemizeResult = await phonemize(enWord, espeakLangCode);
-      let ipa = phonemizeResult[0] ?? "";
-      // IPA Override for ESpeak:
-      if (enWord.toLowerCase() === "a") ipa = "ə"; // It's this 90% of the time, rather than /eɪ/.
-      phoneticPartSpelling = wordNIpaToCLDiacritics(enWord, ipa);
     }
 
     // ARPABET => IPA-BASED FORMATS
@@ -136,7 +123,6 @@ export async function getSpellingContent(
       [
         SpellingSystem.EN_IPA,
         SpellingSystem.EN_WIKI,
-        SpellingSystem.EN_CL_DIACRITICS,
       ].includes(spellingSystem)
     ) {
       const parts = phoneticPartSpelling.split("/");
@@ -150,13 +136,6 @@ export async function getSpellingContent(
         // ii. EN_WIKI Format
         if (spellingSystem === SpellingSystem.EN_WIKI) {
           optionFormatted = ipaToEnWikiRespelling(optionFormatted);
-        }
-        // iii. ipaToCLDiacritics
-        if (spellingSystem === SpellingSystem.EN_CL_DIACRITICS) {
-          optionFormatted = wordNIpaToCLDiacritics(
-            phoneticPartChars,
-            optionFormatted,
-          );
         }
         result.push(optionFormatted);
       }

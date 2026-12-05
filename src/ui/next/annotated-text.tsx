@@ -48,7 +48,12 @@ import {
   getWordExplanationsForWord,
   isLangWordSpaced,
   SpellingSystemsByLang,
-  type SpellingSystem,
+  SpellingSystem,
+  defaultEnglishPreferences,
+  englishReadingKey,
+  isCampEnglishSystem,
+  selectedEnglishReading,
+  type EnglishReading,
 } from "../../core/language/index.js";
 import {
   type LingoDataClient,
@@ -185,6 +190,7 @@ export type AnnotatedTextViewProps = {
   spellingSystem?: SpellingSystem | null;
   /** Build-time formatting from getAnnotatedSpelling; keeps original annotation intact. */
   preparedSpelling?: AnnotatedSpelling;
+  englishReading?: EnglishReading;
   showSpelling?: TripleDisplayState;
   showMainText?: boolean;
   showGlossText?: TripleDisplayState;
@@ -382,7 +388,7 @@ function TokenSpellingAndMainView({
     annotatedText.lang,
   );
   const atextHasPhonetics =
-    annotatedText.containsPhonetics ||
+    !!formattedParts || annotatedText.containsPhonetics ||
     (mainScriptHasReadingGuide && showMainTextReadingGuide);
   const readingGuideSignature = `${annotatedText.lang}\u0000${token.text}`;
   const [localReadingGuideResult, setLocalReadingGuideResult] = useState<{
@@ -437,7 +443,7 @@ function TokenSpellingAndMainView({
       : null;
 
   // BASE TEXT: WHEN ATEXT HAS NO PHONETICS.
-  if (_showSpelling === "NEVER" || !atextHasPhonetics) {
+  if (_showSpelling === "NEVER" || !atextHasPhonetics || (isCampEnglishSystem(spellingSystem) && !formattedParts)) {
     // OmniAccess intentionally renders no base-text row when both display
     // controls are off. Keep this guard here as well as at the token callsite.
     if (_showSpelling === "NEVER" && !_showMainText) return null;
@@ -495,6 +501,7 @@ function TokenSpellingAndMainView({
 
   return (
     <span
+      data-camp-phonemes={spellingSystem === SpellingSystem.EN_CL_PHONEMES || undefined}
       className="token-phonics"
       style={{
         display: "inline-flex",
@@ -626,13 +633,15 @@ function TokenPhoneticPartView({
   ]);
 
   const formattedSpelling = formattedPart
-    ? getSpellingPartDisplay(formattedPart, lang, showMainText)
+    ? (showMainText && spellingSystem === SpellingSystem.EN_CL_PHONEMES && formattedPart.spelling === chars
+      ? visuallyEmpty : getSpellingPartDisplay(formattedPart, lang, showMainText))
     : formatResult?.signature === formatSignature
       ? formatResult.value
       : standaloneSpelling;
 
   return (
     <span
+      data-span-dot={formattedPart?.dotAfter && showMainText && shouldShowSpelling || undefined}
       className="phonic"
       style={{
         display: "inline-flex",
@@ -1150,6 +1159,7 @@ function LoadedAnnotatedTextViewComponent({
   annotatedText,
   spellingSystem: explicitSpellingSystem,
   preparedSpelling,
+  englishReading: explicitReading,
   showSpelling,
   showMainText,
   showGlossText,
@@ -1229,6 +1239,13 @@ function LoadedAnnotatedTextViewComponent({
       SpellingSystemsByLang[linearizedAText.lang]?.[0] ??
       null)
     : undefined;
+  const campEnglish = linearizedAText.lang === "en" && isCampEnglishSystem(spellingSystem);
+  const englishPrefs = userLingoPrefsData?.englishPreferences ?? defaultEnglishPreferences;
+  const englishReading = useMemo(() => {
+    if (!campEnglish || !spellingSystem) return undefined;
+    return explicitReading ?? (explicitSpellingSystem === undefined ? preparedSpelling?.englishReading : undefined)
+      ?? selectedEnglishReading(spellingSystem, englishPrefs);
+  }, [campEnglish, spellingSystem, explicitReading, explicitSpellingSystem, preparedSpelling, englishPrefs]);
   // DISPLAY: FONTS (also used by image exports).
   const mainLangFont = mainTextFontFamiliesByLang[linearizedAText.lang];
   const activeWordDetailHandler = enableWordStreaks
@@ -1301,6 +1318,7 @@ function LoadedAnnotatedTextViewComponent({
   const spellingFormatSignature = [
     linearizedAText.lang,
     spellingSystem ?? "",
+    englishReading ? englishReadingKey(englishReading) : "",
     resolvedShowMainText ? "1" : "0",
   ].join("\u0000");
   const [formattedPhoneticPartsResult, setFormattedPhoneticPartsResult] =
@@ -1348,28 +1366,29 @@ function LoadedAnnotatedTextViewComponent({
 
   // One contextual conversion supplies both visible ruby and exports.
   const validPreparedSpelling = preparedSpelling?.lang === linearizedAText.lang &&
+    (!englishReading || (preparedSpelling.englishReading && englishReadingKey(preparedSpelling.englishReading) === englishReadingKey(englishReading))) &&
     preparedSpelling.spellingSystem === (spellingSystem ?? null) &&
     preparedSpelling.tokens.length === linearizedAText.tokens.length &&
     preparedSpelling.tokens.every((parts, i) => parts.map(p => p.chars).join("") === linearizedAText.tokens[i]?.text)
       ? preparedSpelling : undefined;
   useEffect(() => {
-    if (validPreparedSpelling || !linearizedAText.containsPhonetics) return;
+    if (validPreparedSpelling || (!campEnglish && !linearizedAText.containsPhonetics)) return;
     let cancelled = false;
-    void getAnnotatedSpelling(linearizedAText, spellingSystem ?? null)
+    void getAnnotatedSpelling(linearizedAText, spellingSystem ?? null, englishReading)
       .then(value => {
         if (!cancelled) setFormattedPhoneticPartsResult({ annotatedText: linearizedAText, signature: spellingFormatSignature, value });
       })
       .catch(() => { /* Optional conversion failure retains source ruby. */ });
     return () => { cancelled = true; };
-  }, [linearizedAText, spellingSystem, spellingFormatSignature, validPreparedSpelling]);
+  }, [linearizedAText, spellingSystem, spellingFormatSignature, validPreparedSpelling, campEnglish, englishReading]);
   const formattedSpelling = validPreparedSpelling ?? (
     formattedPhoneticPartsResult?.annotatedText === linearizedAText &&
     formattedPhoneticPartsResult.signature === spellingFormatSignature
       ? formattedPhoneticPartsResult.value : undefined);
-  const getSpelling = useCallback(() => linearizedAText.containsPhonetics ? formattedSpelling?.text ?? null : null, [linearizedAText, formattedSpelling]);
+  const getSpelling = useCallback(() => (campEnglish || linearizedAText.containsPhonetics) ? formattedSpelling?.text ?? null : null, [linearizedAText, formattedSpelling, campEnglish]);
   const requestHTMLTableExport = useCallback(async () =>
-    getAnnotatedTextHTMLTableExport(linearizedAText, formattedSpelling ?? await getAnnotatedSpelling(linearizedAText, spellingSystem ?? null)),
-    [linearizedAText, formattedSpelling, spellingSystem]);
+    getAnnotatedTextHTMLTableExport(linearizedAText, formattedSpelling ?? await getAnnotatedSpelling(linearizedAText, spellingSystem ?? null, englishReading)),
+    [linearizedAText, formattedSpelling, spellingSystem, englishReading]);
 
   const getResolvableActiveSpeechVoice = useCallback(async () => {
     const voice = await speechSynthTTS.getActiveVoiceForLang(
@@ -1821,7 +1840,8 @@ function LoadedAnnotatedTextViewComponent({
                         }
                         spellingSystem={spellingSystem}
                         token={token}
-                        formattedParts={linearizedAText.lang.toLowerCase() === "ja" || validPreparedSpelling ? formattedSpelling?.tokens[index] : undefined}
+                        formattedParts={linearizedAText.lang.toLowerCase() === "ja" || campEnglish || validPreparedSpelling
+                          ? ((!resolvedShowMainText && formattedSpelling?.fullTokens) || formattedSpelling?.tokens)?.[index] : undefined}
                         tokenCoreWordOrUnknownStatus={
                           tokensCoreWordOrUnknownStatus?.[index] ?? null
                         }

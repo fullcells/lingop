@@ -1,8 +1,10 @@
 import type { AnnotatedText } from "../annotation/types.js";
+import { defaultEnglishReading, isCampEnglishSystem, legacyDiacriticAccents, type EnglishReading } from "./english/accents.js";
 import type { SpellingSystem } from "./spelling-systems.js";
 import { getSpellingContent } from "./spelling-content.js";
 
 export type SpellingPart = {
+  dotAfter?: boolean;
   chars: string;
   spelling: string;
   /** Indices in the unchanged source token's phoneticToken (or [0] for its fallback). */
@@ -10,6 +12,8 @@ export type SpellingPart = {
   unresolved: boolean;
 };
 export type AnnotatedSpelling = {
+  englishReading?: EnglishReading;
+  fullTokens?: SpellingPart[][];
   lang: string;
   spellingSystem: SpellingSystem | null;
   /** Full pronunciation, independent of whether duplicate ruby is hidden. */
@@ -21,7 +25,14 @@ export type AnnotatedSpelling = {
 export async function getAnnotatedSpelling(
   annotation: Pick<AnnotatedText, "lang" | "tokens">,
   spellingSystem: SpellingSystem | null = null,
+  englishReading: EnglishReading = defaultEnglishReading,
 ): Promise<AnnotatedSpelling> {
+  if (annotation.lang.toLowerCase() === "en" && spellingSystem && isCampEnglishSystem(spellingSystem)) {
+    const legacyAccent = legacyDiacriticAccents[spellingSystem];
+    const reading = legacyAccent ? { mode: "one" as const, accent: legacyAccent } : englishReading;
+    const { prepareEnglishSpelling } = await import("./english/prepare.js");
+    return prepareEnglishSpelling(annotation, spellingSystem, reading);
+  }
   const japanese = annotation.lang.toLowerCase() === "ja";
   const tokens = japanese
     ? (await import("./japanese-spelling.js")).formatJapaneseSpellings(annotation.tokens, spellingSystem)

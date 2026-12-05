@@ -1,9 +1,11 @@
 "use client";
 
-import { useMemo, type ReactNode } from "react";
+import { useId, useMemo, type ReactNode } from "react";
 
 import type { AnnotatedText } from "../../core/annotation/types.js";
 import {
+  englishAccents,
+  type EnglishAccent,
   getLangName,
   SpellingSystem,
   SpellingSystemsByLang,
@@ -47,9 +49,9 @@ export function getSpellingSystemPickerOptions(
   }
   if (lang === "en") {
     return [
-      SpellingSystem.EN_WIKI,
+      SpellingSystem.EN_CL_PHONEMES,
       SpellingSystem.EN_CL_DIACRITICS,
-      SpellingSystem.EN_CL_DIACRITICS_BRE,
+      SpellingSystem.EN_WIKI,
       SpellingSystem.EN_IPA,
     ];
   }
@@ -70,8 +72,8 @@ export function getSpellingSystemSegmentOptions(
   }
   if (lang === "en") {
     options = [
+      SpellingSystem.EN_CL_PHONEMES,
       SpellingSystem.EN_CL_DIACRITICS,
-      SpellingSystem.EN_WIKI,
       SpellingSystem.EN_IPA,
     ];
   }
@@ -123,7 +125,7 @@ export function SpellingSystemPickerAsSegment({
           label: spellingSystem,
         };
         const isSelected =
-          userPreferredSpellingSystems[lang] === spellingSystem;
+          (userPreferredSpellingSystems[lang] ?? SpellingSystemsByLang[lang]?.[0]) === spellingSystem;
         return (
           <button
             key={spellingSystem}
@@ -142,6 +144,47 @@ export function SpellingSystemPickerAsSegment({
       })}
     </div>
   );
+}
+
+function AccentField({ label, value, onChange }: {
+  label: string; value: EnglishAccent; onChange: (accent: EnglishAccent) => void;
+}) {
+  const id = useId();
+  const { OAT } = useOAT();
+  return <div className="english-accent-field">
+    <label htmlFor={id}>{label}</label>
+    <select id={id} value={value} onChange={e => onChange(e.target.value as EnglishAccent)}>
+      <option value="us">{englishAccents.us.label}</option>
+      <optgroup label={OAT("Rules-based • Beta")}>
+        {Object.entries(englishAccents).filter(([key]) => key !== "us").map(([key, accent]) =>
+          <option key={key} value={key}>{accent.label}</option>)}
+      </optgroup>
+    </select>
+    {value !== "us" && <small>{OAT("Rules-based • Beta")}</small>}
+  </div>;
+}
+
+function EnglishSpellingControls({ system }: { system: SpellingSystem }) {
+  const { englishPreferences: prefs, updateEnglishPreferences: update } = useUserLingoPrefsData();
+  const id = useId();
+  const { OAT } = useOAT();
+  if (system === SpellingSystem.EN_CL_DIACRITICS) return (
+    <AccentField label={OAT("Accent")} value={prefs.diacritics} onChange={diacritics => update({ diacritics })} />
+  );
+  return <div className="english-spelling-controls">
+    <div className="english-accent-field">
+      <label htmlFor={id}>{OAT("Mode")}</label>
+      <select id={id} value={prefs.mode} onChange={e => update({ mode: e.target.value === "diff" ? "diff" : "one" })}>
+        <option value="one">{OAT("One Accent")}</option><option value="diff">{OAT("Accent Diff")}</option>
+      </select>
+    </div>
+    {prefs.mode === "one"
+      ? <AccentField label={OAT("Accent")} value={prefs.accent} onChange={accent => update({ accent })} />
+      : <>
+        <AccentField label={OAT("Source accent")} value={prefs.source} onChange={source => update({ source })} />
+        <AccentField label={OAT("Target accent")} value={prefs.target} onChange={target => update({ target })} />
+      </>}
+  </div>;
 }
 
 /**
@@ -261,6 +304,9 @@ export function SpellingSystemPicker({
             })}
           </div>
 
+          {lang === "en" && prefShowSpelling !== "NEVER" &&
+            (currentSpellingSystem === SpellingSystem.EN_CL_PHONEMES || currentSpellingSystem === SpellingSystem.EN_CL_DIACRITICS) &&
+            <EnglishSpellingControls system={currentSpellingSystem} />}
           <section className="spelling-system-picker-preview">
             <div className="spelling-system-picker-preview-label">{OAT("Preview")}</div>
             <div className="spelling-system-picker-preview-content">
@@ -268,7 +314,7 @@ export function SpellingSystemPicker({
                 <AnnotatedTextView
                   annotatedText={exampleAText}
                   showActionPlayAudio={showPreviewAudio}
-                  showSpelling={"ALWAYS"}
+                  showSpelling={prefShowSpelling === "NEVER" ? "NEVER" : "ALWAYS"}
                   glossTextTipLang={guiLang}
                 />
               )}
