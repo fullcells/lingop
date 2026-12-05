@@ -5,6 +5,55 @@ import type { SpellingPart } from "./annotation-spelling.js";
 
 const isKana = (text: string) => /^[\p{Script=Hiragana}\p{Script=Katakana}ー]+$/u.test(text);
 const smallKana = /^[ァィゥェォャュョヮ]$/u;
+
+/**
+ * Hepburn spellings for foreign-sound (gairaigo) kana that WanaKana spells
+ * letter by letter (フィ → "fyi", ティ → "tei", ヴァ → "vua"). Long vowels stay doubled.
+ */
+const foreignSounds: Record<string, string> = {
+  ふぁ: "fa", ふぃ: "fi", ふぇ: "fe", ふぉ: "fo",
+  てぃ: "ti", でぃ: "di", とぅ: "tu", どぅ: "du", てゅ: "tyu", でゅ: "dyu",
+  うぃ: "wi", うぇ: "we", うぉ: "wo",
+  ゔぁ: "va", ゔぃ: "vi", ゔぇ: "ve", ゔぉ: "vo",
+  しぇ: "she", じぇ: "je", ちぇ: "che",
+  つぁ: "tsa", つぃ: "tsi", つぇ: "tse", つぉ: "tso",
+  すぃ: "si", ずぃ: "zi", いぇ: "ye",
+  くぁ: "kwa", くぃ: "kwi", くぇ: "kwe", くぉ: "kwo", ぐぁ: "gwa",
+};
+const toHiraganaPair = (pair: string) => [...pair].map(char => {
+  const code = char.codePointAt(0)!;
+  return code >= 0x30a1 && code <= 0x30f6 ? String.fromCodePoint(code - 0x60) : char;
+}).join("");
+
+/** WanaKana romaji, plus foreign-sound kana (also after っ/ん and before ー). Long vowels stay doubled. */
+export function toJapaneseRomaji(kana: string): string {
+  const chars = [...kana];
+  let out = "";
+  let pending = "";
+  for (let i = 0; i < chars.length; i++) {
+    const mapped = foreignSounds[toHiraganaPair(chars[i]! + (chars[i + 1] ?? ""))];
+    if (!mapped) {
+      pending += chars[i];
+      continue;
+    }
+    let doubled = 0;
+    while (/[っッ]$/u.test(pending)) {
+      pending = pending.slice(0, -1);
+      doubled++;
+    }
+    out += toRomaji(pending);
+    pending = "";
+    // The n separator WanaKana uses before vowels and y (ンヤ → "n'ya").
+    if (!doubled && /^[んン]$/u.test(chars[i - 1] ?? "") && /^[aeiouy]/.test(mapped)) out += "'";
+    out += mapped[0]!.repeat(doubled) + mapped;
+    i++;
+    while (chars[i + 1] === "ー") {
+      out += mapped.at(-1);
+      i++;
+    }
+  }
+  return out + toRomaji(pending);
+}
 type Unit = { kana: string; owners: number[] };
 type Source = { chars: string; reading: string; token: number; part: number; known: boolean };
 
@@ -30,7 +79,7 @@ export function formatJapaneseSpellings(tokens: AnnotatedToken[], system: Spelli
         // A contracted mora has one spelling over its combined source span.
         if (smallKana.test(char) && previous && isKana(previous.kana) &&
             sources[previous.owners[0]!]!.token === tokenIndex &&
-            toRomaji(previous.kana + char) !== toRomaji(previous.kana) + toRomaji(char)) {
+            toJapaneseRomaji(previous.kana + char) !== toJapaneseRomaji(previous.kana) + toJapaneseRomaji(char)) {
           previous.kana += char;
           if (!previous.owners.includes(owner)) previous.owners.push(owner);
         } else units.push({ kana: char, owners: [owner] });
@@ -49,7 +98,7 @@ export function formatJapaneseSpellings(tokens: AnnotatedToken[], system: Spelli
         vowelContext = "";
         return;
       }
-      let spelling = toRomaji(unit.kana);
+      let spelling = toJapaneseRomaji(unit.kana);
       const following = units[index + 1]?.kana ?? "";
       if (unit.kana === "ッ" || unit.kana === "ン") {
         // Keep the geminating consonant / n separator on its originating part.
@@ -57,16 +106,16 @@ export function formatJapaneseSpellings(tokens: AnnotatedToken[], system: Spelli
         while (units[next]?.kana === "ッ") next++;
         const tail = units.slice(index + 1, next + 1).map(u => u.kana).join("");
         if (following && isKana(following) && tail) {
-          const suffix = toRomaji(tail);
-          const combined = toRomaji(unit.kana + tail);
+          const suffix = toJapaneseRomaji(tail);
+          const combined = toJapaneseRomaji(unit.kana + tail);
           if (suffix && combined.endsWith(suffix)) spelling = combined.slice(0, -suffix.length);
         }
         // An isolated/trailing っ is unresolved, not a fabricated dash or silence.
         if (!spelling) spelling = toHiragana(unit.kana);
       } else if (unit.kana === "ー") {
         // Normalize hiragana + ー through WanaKana's katakana long-vowel handling.
-        const combined = toRomaji(vowelContext + "ー");
-        spelling = vowelContext ? combined.slice(toRomaji(vowelContext).length) : "ー";
+        const combined = toJapaneseRomaji(vowelContext + "ー");
+        spelling = vowelContext ? combined.slice(toJapaneseRomaji(vowelContext).length) : "ー";
         if (!/^[aeiou]+$/.test(spelling)) spelling = "ー";
       }
       if (unit.kana !== "ー") vowelContext = isKana(unit.kana) ? unit.kana : "";
