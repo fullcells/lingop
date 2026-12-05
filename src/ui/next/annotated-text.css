@@ -271,19 +271,45 @@
   column-gap: 0 !important;
   align-items: flex-end !important;
 }
-.token-phonics[data-camp-phonemes] > .phonic[data-span-dot] {
-  position: relative;
-  margin-inline-end: 0.32em;
+/* Scale each row's small gutter with its own type size. This keeps adjacent
+ * phoneme labels distinct while the separator follows the base-text row,
+ * including when the hints appear below it. */
+.phonic[data-span-dot] > .phonic-spelling {
+  padding-inline-end: 0.16em;
 }
-.phonic[data-span-dot]::after {
-  content: "·" / "";
-  position: absolute;
-  inset-inline-start: 100%;
-  inset-block-end: 0;
-  width: 0.32em;
+.phonic[data-span-dot] > .main-text {
+  --span-dot-space: 0.12em;
+  position: relative;
+  align-self: stretch;
+  margin-inline-end: var(--span-dot-space);
   text-align: center;
-  line-height: 1;
-  opacity: 0.65;
+}
+.phonic[data-span-dot] > .main-text::after {
+  content: "";
+  position: absolute;
+  inset-inline-start: calc(100% + var(--span-dot-space) / 2);
+  inset-block-start: 53%;
+  width: max(1px, 0.08em);
+  height: max(1px, 0.08em);
+  border-radius: 50%;
+  background: currentColor;
+  opacity: 0.42;
+  transform: translate(-50%, -50%);
   pointer-events: none;
-  user-select: none;
+}
+
+/* Only One Accent emits visible span dots. Keep real spaces legible, including
+ * inside multiword tokens. The renderer groups trailing punctuation and spaces
+ * with their word. A standalone space token (aria-hidden) already separates
+ * its group from the next one, just as a literal space inside a token does. */
+.annotated-text-view:has([data-span-dot]) .main-text {
+  word-spacing: 0.09em;
+}
+.annotated-text-view:has([data-span-dot]) .token-group > .token:not(:last-child),
+.annotated-text-view:has([data-span-dot]) .token[aria-hidden="true"] {
+  padding-inline-end: 0 !important;
+}
+.annotated-text-view:has([data-span-dot]) .token-group > .token + .token,
+.annotated-text-view:has([data-span-dot]) .token-group:has(> .token[aria-hidden="true"]:last-child) + .token-group > .token:first-child {
+  padding-inline-start: 0 !important;
 }
