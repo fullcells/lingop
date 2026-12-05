@@ -523,7 +523,7 @@ function TokenSpellingAndMainView({
               (tokenCoreWordOrUnknownStatus !== false ||
                 showNonCoreSpelling === "ALWAYS")) ||
             (_showSpelling === "ON_HINT" &&
-              !!l10nWordDetailHandler &&
+              (spellingSystem === SpellingSystem.EN_CL_PHONEMES || !!l10nWordDetailHandler) &&
               isWordUnfamiliar)
           }
           showMainText={_showMainText}

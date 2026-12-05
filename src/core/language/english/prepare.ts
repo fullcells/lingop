@@ -26,9 +26,10 @@ async function phonemes(word: string, accent: EnglishAccent, dictionary: string)
 }
 
 function asParts(parts: PhoneticToken, sourceIndex: number, dots = false): SpellingPart[] {
+  const hasCue = (part: PhoneticToken[number]) => !!part[1] && part[1] !== part[0];
   return parts.map(([chars, spelling = chars], i) => ({
     chars, spelling, unresolved: false, sourcePartIndices: [sourceIndex],
-    ...(dots && i < parts.length - 1 ? { dotAfter: true } : {}),
+    ...(dots && i + 1 < parts.length && (hasCue(parts[i]!) || hasCue(parts[i + 1]!)) ? { dotAfter: true } : {}),
   }));
 }
 

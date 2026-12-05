@@ -175,7 +175,7 @@ export function UserLingoPrefsDataProvider({
   const [englishPreferences, setEnglishPreferences] = useState(defaultEnglishPreferences);
   const updateEnglishPreferences = useCallback((patch: Partial<EnglishSpellingPreferences>) => {
     setEnglishPreferences(previous => {
-      const next = { ...previous, ...patch };
+      const next = parseEnglishPreferences({ ...previous, ...patch });
       writeStorage(LOCALSTORE_ENGLISH_PREFS, JSON.stringify(next));
       return next;
     });
@@ -197,9 +197,11 @@ export function UserLingoPrefsDataProvider({
     resolvedDefaults.showNonCoreGlossText,
   );
 
-  const [prefShowSpelling, setPrefShowSpellingState] = useState(
-    resolvedDefaults.prefShowSpelling,
-  );
+  const [savedShowSpelling, setPrefShowSpellingState] = useState<TripleDisplayState | null>(null);
+  const defaultEnglishSystem = userPreferredSpellingSystems.en ?? SpellingSystem.EN_CL_PHONEMES;
+  const phonemeHints = focusLang === "en" && defaultEnglishSystem === SpellingSystem.EN_CL_PHONEMES
+    && englishPreferences.mode === "one";
+  const prefShowSpelling = savedShowSpelling ?? (phonemeHints ? "ON_HINT" : resolvedDefaults.prefShowSpelling);
   const [prefShowMainText, setPrefShowMainTextState] = useState(
     resolvedDefaults.prefShowMainText,
   );
@@ -426,12 +428,8 @@ export function UserLingoPrefsDataProvider({
   // ------------------------------------------------
   // GENERAL DISPLAY PREFS
   useEffect(() => {
-    setPrefShowSpellingState(
-      readTripleDisplayPreference(
-        LOCALSTORE_PREF_SHOW_SPELLING,
-        resolvedDefaults.prefShowSpelling,
-      ),
-    );
+    const storedSpelling = readStorage(LOCALSTORE_PREF_SHOW_SPELLING);
+    setPrefShowSpellingState(isTripleDisplayState(storedSpelling) ? storedSpelling : null);
     setPrefShowMainTextState(
       readBooleanPreference(
         LOCALSTORE_PREF_SHOW_MAIN_TEXT,

@@ -1,7 +1,11 @@
 "use client";
 
-import { useId, useMemo, type ReactNode } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 
+import {
+  autoUpdate, flip, FloatingFocusManager, offset, shift, size, useClick, useDismiss,
+  useFloating, useInteractions, useListNavigation, useRole, useTypeahead,
+} from "@floating-ui/react";
 import type { AnnotatedText } from "../../core/annotation/types.js";
 import {
   englishAccents,
@@ -146,21 +150,84 @@ export function SpellingSystemPickerAsSegment({
   );
 }
 
-function AccentField({ label, value, onChange }: {
-  label: string; value: EnglishAccent; onChange: (accent: EnglishAccent) => void;
+const accentIds = Object.keys(englishAccents) as EnglishAccent[];
+
+function AccentField({ label, value, excluded, onChange }: {
+  label: string; value: EnglishAccent; excluded?: EnglishAccent; onChange: (accent: EnglishAccent) => void;
 }) {
   const id = useId();
   const { OAT } = useOAT();
+  const [open, setOpen] = useState(false);
+  const [activeIndex, setActiveIndex] = useState<number | null>(null);
+  const buttons = useRef<(HTMLElement | null)[]>([]);
+  const names = useRef(accentIds.map(key => englishAccents[key].label as string));
+  const { refs, context, floatingStyles } = useFloating({
+    open, onOpenChange: setOpen, placement: "bottom-start", whileElementsMounted: autoUpdate,
+    middleware: [offset(4), flip(), shift({ padding: 6 }), size({
+      padding: 6,
+      apply({ availableHeight, availableWidth, elements }) {
+        elements.floating.style.maxHeight = Math.max(0, availableHeight) + "px";
+        elements.floating.style.maxWidth = Math.max(0, availableWidth) + "px";
+      },
+    })],
+  });
+  const click = useClick(context);
+  // The surrounding settings dialog handles Escape in document capture. Close
+  // just the active accent list before that outer handler receives the key.
+  useEffect(() => {
+    const trigger = refs.domReference.current;
+    const view = trigger?.ownerDocument.defaultView;
+    if (!open || !view || !trigger) return;
+    function closeOnEscape(event: KeyboardEvent) {
+      if (event.key !== "Escape") return;
+      event.preventDefault();
+      event.stopPropagation();
+      setOpen(false);
+      if (trigger instanceof HTMLElement) trigger.focus();
+    }
+    view.addEventListener("keydown", closeOnEscape, true);
+    return () => view.removeEventListener("keydown", closeOnEscape, true);
+  }, [open, refs]);
+  const dismiss = useDismiss(context, { escapeKey: false, outsidePressEvent: "pointerdown" });
+  const role = useRole(context, { role: "listbox" });
+  const navigate = useListNavigation(context, {
+    listRef: buttons, activeIndex, onNavigate: setActiveIndex, selectedIndex: accentIds.indexOf(value),
+    disabledIndices: excluded ? [accentIds.indexOf(excluded)] : [], loop: true,
+  });
+  const search = useTypeahead(context, {
+    enabled: open, listRef: names, activeIndex, onMatch(index) {
+      if (accentIds[index] !== excluded) setActiveIndex(index);
+    },
+  });
+  const { getReferenceProps, getFloatingProps, getItemProps } = useInteractions([click, dismiss, role, navigate, search]);
+  const option = (key: EnglishAccent) => {
+    const i = accentIds.indexOf(key);
+    return <button key={key} type="button" role="option" aria-selected={key === value} disabled={key === excluded}
+      tabIndex={i === activeIndex ? 0 : -1} ref={node => { buttons.current[i] = node; }}
+      {...getItemProps({ onClick: () => { onChange(key); setOpen(false); } })}>
+      {englishAccents[key].label}
+    </button>;
+  };
   return <div className="english-accent-field">
-    <label htmlFor={id}>{label}</label>
-    <select id={id} value={value} onChange={e => onChange(e.target.value as EnglishAccent)}>
-      <option value="us">{englishAccents.us.label}</option>
-      <optgroup label={OAT("Rules-based • Beta")}>
-        {Object.entries(englishAccents).filter(([key]) => key !== "us").map(([key, accent]) =>
-          <option key={key} value={key}>{accent.label}</option>)}
-      </optgroup>
-    </select>
+    <span id={id}>{label}</span>
+    <button type="button" className="english-accent-trigger" ref={refs.setReference}
+      {...getReferenceProps({ "aria-labelledby": id + " " + id + "-value" })}>
+      <span id={id + "-value"}>{englishAccents[value].label}</span><span aria-hidden="true">▾</span>
+    </button>
     {value !== "us" && <small>{OAT("Rules-based • Beta")}</small>}
+    {open && <FloatingFocusManager context={context} modal={false} initialFocus={-1}>
+      <div className="english-accent-options" ref={refs.setFloating} style={floatingStyles}
+        {...getFloatingProps({ "aria-labelledby": id })}>
+        <div role="group" aria-labelledby={id + "-recommended"}>
+          <strong id={id + "-recommended"}>{OAT("Recommended")}</strong>
+          {option("us")}
+        </div>
+        <div role="group" aria-labelledby={id + "-beta"}>
+          <strong id={id + "-beta"}>{OAT("Rules-based • Beta")}</strong>
+          {accentIds.slice(1).map(option)}
+        </div>
+      </div>
+    </FloatingFocusManager>}
   </div>;
 }
 
@@ -172,17 +239,16 @@ function EnglishSpellingControls({ system }: { system: SpellingSystem }) {
     <AccentField label={OAT("Accent")} value={prefs.diacritics} onChange={diacritics => update({ diacritics })} />
   );
   return <div className="english-spelling-controls">
-    <div className="english-accent-field">
-      <label htmlFor={id}>{OAT("Mode")}</label>
-      <select id={id} value={prefs.mode} onChange={e => update({ mode: e.target.value === "diff" ? "diff" : "one" })}>
-        <option value="one">{OAT("One Accent")}</option><option value="diff">{OAT("Accent Diff")}</option>
-      </select>
-    </div>
+    <fieldset className="english-spelling-mode">
+      <legend>{OAT("Mode")}</legend>
+      <label><input type="radio" name={id} checked={prefs.mode === "one"} onChange={() => update({ mode: "one" })} /> {OAT("One Accent")}</label>
+      <label><input type="radio" name={id} checked={prefs.mode === "diff"} onChange={() => update({ mode: "diff" })} /> {OAT("Accent Diff")}</label>
+    </fieldset>
     {prefs.mode === "one"
       ? <AccentField label={OAT("Accent")} value={prefs.accent} onChange={accent => update({ accent })} />
       : <>
-        <AccentField label={OAT("Source accent")} value={prefs.source} onChange={source => update({ source })} />
-        <AccentField label={OAT("Target accent")} value={prefs.target} onChange={target => update({ target })} />
+        <AccentField label={OAT("Source accent")} value={prefs.source} excluded={prefs.target} onChange={source => update({ source })} />
+        <AccentField label={OAT("Target accent")} value={prefs.target} excluded={prefs.source} onChange={target => update({ target })} />
       </>}
   </div>;
 }
@@ -210,6 +276,7 @@ export function SpellingSystemPicker({
     spellingSystemsInfo,
     setUserPreferredSpellingSystem,
     prefShowSpelling,
+    englishPreferences,
     setPrefShowSpelling,
   } = useUserLingoPrefsData();
   const spellingSystems = useMemo(
@@ -222,6 +289,8 @@ export function SpellingSystemPicker({
   ); // "There is a small cat at my door. It wants to drink some water."
   const currentSpellingSystem =
     userPreferredSpellingSystems[lang] ?? SpellingSystemsByLang[lang]?.[0];
+  const enabledVisibility = (system: SpellingSystem | undefined) =>
+    system === SpellingSystem.EN_CL_PHONEMES && englishPreferences.mode === "one" ? "ON_HINT" : "ALWAYS";
   const languageName = getLangName(lang, guiLang) ?? lang.toUpperCase();
 
   return (
@@ -250,7 +319,7 @@ export function SpellingSystemPicker({
               }
               onClick={() =>
                 setPrefShowSpelling(
-                  prefShowSpelling === "NEVER" ? "ALWAYS" : "NEVER",
+                  prefShowSpelling === "NEVER" ? enabledVisibility(currentSpellingSystem) : "NEVER",
                 )
               }
             >
@@ -280,7 +349,7 @@ export function SpellingSystemPicker({
                   onClick={() => {
                     setUserPreferredSpellingSystem({ lang, spellingSystem });
                     if (prefShowSpelling === "NEVER") {
-                      setPrefShowSpelling("ALWAYS");
+                      setPrefShowSpelling(enabledVisibility(spellingSystem));
                     }
                   }}
                 >
