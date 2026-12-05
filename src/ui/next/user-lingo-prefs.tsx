@@ -11,6 +11,7 @@ import {
 } from "react";
 
 import { SpellingSystem } from "../../core/language/spelling-systems.js";
+import { defaultEnglishPreferences, legacyDiacriticAccents, parseEnglishPreferences, type EnglishSpellingPreferences } from "../../core/language/english/accents.js";
 import { ilike } from "../../core/misc.js";
 import { useOAT } from "../../oat/react/index.js";
 import {
@@ -50,6 +51,8 @@ export const DEFAULT_USER_LINGO_PREFS: UserLingoPrefsDefaults = {
 
 export type UserLingoPrefsContextType = {
   // Spelling System
+  englishPreferences: EnglishSpellingPreferences;
+  updateEnglishPreferences: (patch: Partial<EnglishSpellingPreferences>) => void;
   userPreferredSpellingSystems: Record<string, SpellingSystem>;
   setUserPreferredSpellingSystem: (input: {
     lang: string;
@@ -111,6 +114,7 @@ export type UserTopicCoverage = {
 
 // LOCALSTORE VARS
 // - SPELLING SYSTEM
+const LOCALSTORE_ENGLISH_PREFS = "UI_PREF_ENGLISH_SPELLING";
 const LOCALSTORE_PREF_SPELLING_SYSTEMS = "UI_PREF_SPELLING_SYSTEMS";
 // - NONCORE
 const LOCALSTORE_PREF_FADE_NONCORE_WORDS = "UI_PREF_FADE_NONCORE_WORDS";
@@ -168,6 +172,14 @@ export function UserLingoPrefsDataProvider({
     ...defaultPrefs,
   } satisfies UserLingoPrefsDefaults;
 
+  const [englishPreferences, setEnglishPreferences] = useState(defaultEnglishPreferences);
+  const updateEnglishPreferences = useCallback((patch: Partial<EnglishSpellingPreferences>) => {
+    setEnglishPreferences(previous => {
+      const next = { ...previous, ...patch };
+      writeStorage(LOCALSTORE_ENGLISH_PREFS, JSON.stringify(next));
+      return next;
+    });
+  }, []);
   const [userPreferredSpellingSystems, setUserPreferredSpellingSystems] =
     useState<Record<string, SpellingSystem>>({}); // localStorage is browser-only, so it is set in useEffect.
   const [showMainTextReadingGuide, setShowMainTextReadingGuideState] =
@@ -268,36 +280,13 @@ export function UserLingoPrefsDataProvider({
         shortLabel: "Wiki",
         tagline: OAT("For Beginners"),
       },
-      [SpellingSystem.EN_CL_DIACRITICS]: {
-        label: "Camp Lingo Diacritics - U.S. English 🇺🇸",
-        shortLabel: "Camp Lingo Ǖ.S.",
+      [SpellingSystem.EN_CL_PHONEMES]: {
+        label: "Camp Lingo Phonemes",
         tagline: OAT("For Beginners"),
       },
-      [SpellingSystem.EN_CL_DIACRITICS_BRE]: {
-        label: "Camp Lingo Diacritics - UK English 🇬🇧",
-        tagline: OAT("Rule-Based Spelling Guide"),
-      },
-      [SpellingSystem.EN_CL_DIACRITICS_RP]: {
-        label:
-          "Camp Lingo Diacritics - BBC English \n🇮🇳🇵🇰🇿🇦🇭🇰🇸🇬🇳🇬🇲🇾🇧🇩🇰🇪🇿🇼🇹🇿🇺🇬🇿🇲🇱🇰🇬🇭🇫🇯",
-        tagline: OAT("Rule-Based Spelling Guide"),
-      },
-      [SpellingSystem.EN_CL_DIACRITICS_SCOTLAND]: {
-        label: "Camp Lingo Diacritics - Scotland 🏴󠁧󠁢󠁳󠁣󠁴󠁿",
-        tagline: OAT("Rule-Based Spelling Guide"),
-      },
-      [SpellingSystem.EN_CL_DIACRITICS_CARIBBEAN]: {
-        label:
-          "Camp Lingo Diacritics - Caribbean \n🇯🇲🇹🇹🇧🇸🇬🇾🇧🇧🇧🇿🇬🇩🇱🇨🇦🇬🇻🇨🇩🇲🇰🇳🇰🇾🇹🇨🇻🇬🇲🇸🇦🇮",
-        tagline: OAT("Rule-Based Spelling Guide"),
-      },
-      [SpellingSystem.EN_CL_DIACRITICS_LANCASTER]: {
-        label: "Camp Lingo Diacritics - Lancastrian (Northern England)",
-        tagline: OAT("Rule-Based Spelling Guide"),
-      },
-      [SpellingSystem.EN_CL_DIACRITICS_WEST_MIDLANDS]: {
-        label: "Camp Lingo Diacritics - West Midlands (Central England)",
-        tagline: OAT("Rule-Based Spelling Guide"),
+      [SpellingSystem.EN_CL_DIACRITICS]: {
+        label: "Camp Lingo Diacritics",
+        tagline: OAT("For Beginners"),
       },
       // More spelling systems can be added alongside their rendering support.
     }),
@@ -305,14 +294,26 @@ export function UserLingoPrefsDataProvider({
   );
 
   useEffect(() => {
+    let prefs = defaultEnglishPreferences;
+    try {
+      prefs = parseEnglishPreferences(JSON.parse(readStorage(LOCALSTORE_ENGLISH_PREFS) ?? "null"));
+    } catch { /* A damaged browser preference can use the defaults. */ }
+    setEnglishPreferences(prefs);
     const stored = readStorage(LOCALSTORE_PREF_SPELLING_SYSTEMS);
     if (!stored) return;
     try {
       const parsed = JSON.parse(stored) as unknown;
       if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
-        setUserPreferredSpellingSystems(
-          parsed as Record<string, SpellingSystem>,
-        );
+        const systems = parsed as Record<string, SpellingSystem>;
+        const accent = systems.en && legacyDiacriticAccents[systems.en];
+        if (accent) {
+          const migrated = { ...prefs, diacritics: accent };
+          setEnglishPreferences(migrated);
+          writeStorage(LOCALSTORE_ENGLISH_PREFS, JSON.stringify(migrated));
+          systems.en = SpellingSystem.EN_CL_DIACRITICS;
+          writeStorage(LOCALSTORE_PREF_SPELLING_SYSTEMS, JSON.stringify(systems));
+        }
+        setUserPreferredSpellingSystems(systems);
       }
     } catch {
       // Ignore malformed preference data and retain the consumer defaults.
@@ -327,6 +328,11 @@ export function UserLingoPrefsDataProvider({
       lang: string;
       spellingSystem: SpellingSystem;
     }) => {
+      const legacyAccent = legacyDiacriticAccents[spellingSystem];
+      if (lang === "en" && legacyAccent) {
+        updateEnglishPreferences({ diacritics: legacyAccent });
+        spellingSystem = SpellingSystem.EN_CL_DIACRITICS;
+      }
       // If EN: if EN_CL_DIACRITICS* then turn off prefShowMainText, if other EN then turn it on.
       if (ilike(lang, "en")) {
         const showMainText = !spellingSystem.startsWith("EN_CL_DIACRITICS");
@@ -351,7 +357,7 @@ export function UserLingoPrefsDataProvider({
         return next;
       });
     },
-    [prefShowSpelling],
+    [prefShowSpelling, updateEnglishPreferences],
   );
 
   // ------------------------------------------------
@@ -521,6 +527,8 @@ export function UserLingoPrefsDataProvider({
 
   const value = useMemo<UserLingoPrefsContextType>(
     () => ({
+      englishPreferences,
+      updateEnglishPreferences,
       userPreferredSpellingSystems,
       setUserPreferredSpellingSystem,
       // Retain the misspelled OmniAccess name during consumer migration.
@@ -566,6 +574,8 @@ export function UserLingoPrefsDataProvider({
       showNonCoreGlossText,
       showNonCoreSpelling,
       spellingSystemsInfo,
+      englishPreferences,
+      updateEnglishPreferences,
       userPreferredSpellingSystems,
     ],
   );

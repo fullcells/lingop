@@ -15,3 +15,4 @@ export * from "./types.js";
 export * from "./utils.js";
 export * from "./word-and-ipa-to-cl-diacritics.js";
 export * from "./annotation-spelling.js";
+export * from "./english/accents.js";

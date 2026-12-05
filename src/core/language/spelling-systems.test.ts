@@ -11,7 +11,7 @@ describe("spelling systems", () => {
     expect(SpellingSystemsByLang["cmn-hant"]?.[0]).toBe(
       SpellingSystem.CMN_PINYIN,
     );
-    expect(SpellingSystemsByLang.en?.[0]).toBe(SpellingSystem.EN_WIKI);
+    expect(SpellingSystemsByLang.en?.[0]).toBe(SpellingSystem.EN_CL_PHONEMES);
   });
 
   it("retains persisted legacy enum values", () => {
