@@ -73,6 +73,13 @@ describe("Korean contextual spelling guides", () => {
     ["같이", ["ga", "chi"]],
     ["먹어요", ["meo", "geo", "yo"]],
     ["신라", ["sil", "la"]],
+    ["깨끗하다", ["kkae", "kkeu", "ta", "da"]],
+    ["깨끗한", ["kkae", "kkeu", "tan"]],
+    ["깨끗해", ["kkae", "kkeu", "tae"]],
+    ["깨끗합니다", ["kkae", "kkeu", "tam", "ni", "da"]],
+    ["비슷하다", ["bi", "seu", "ta", "da"]],
+    ["못하다", ["mo", "ta", "da"]],
+    ["깨끗이", ["kkae", "kkeu", "si"]],
     ["좋다", ["jo", "ta"]],
     ["좋아", ["jo", "a"]],
     ["닭이", ["dal", "gi"]],
@@ -95,6 +102,15 @@ describe("Korean contextual spelling guides", () => {
       .resolves.toEqual([["같", "ga"], ["이", "chi"]]);
     await expect(getMainScriptReadingGuidePart("ko", "같이".normalize("NFD")))
       .resolves.toEqual(["같이".normalize("NFD"), "gachi"]);
+  });
+
+  it("keeps aspiration inside a word in whole-token fallbacks", async () => {
+    const phrase = "깨끗한 옷 한 벌";
+    const expected = [phrase, "kkaekkeutan ot han beol"];
+    await expect(getMainScriptReadingGuidePart("ko", phrase.normalize("NFD"))).resolves.toEqual([
+      phrase.normalize("NFD"), expected[1],
+    ]);
+    await expect(getMainScriptReadingGuideToken("ko", phrase)).resolves.toEqual([expected]);
   });
 
   it("preserves affix markers around contextual guides", async () => {

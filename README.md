@@ -444,7 +444,9 @@ aligned per grapheme (for example, `선생님` becomes `선/seon`, `생/saeng`,
 Korean local guides use lazily loaded `koroman@1.0.16`. The entire Hangul token
 is converted before splitting its pronunciation into syllables, preserving
 contextual changes: `국물` → `국/gung`, `물/mul`; `같이` → `같/ga`, `이/chi`.
-These are Koroman romanizations, not exhaustive phonetic transcriptions.
+Lingop also handles final ㅅ before 하-/해-. For example, `깨끗하다` reads
+`깨/kkae`, `끗/kkeu`, `하/ta`, `다/da`.
+The guides follow Koroman’s romanization conventions.
 NFC normalization and edge `‿` markers are preserved. Mixed-script tokens or
 unrecognized intermediate structures receive a whole-token guide instead of
 speculative alignment. Joined syllable guides must equal the full conversion.
