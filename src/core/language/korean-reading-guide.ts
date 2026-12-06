@@ -5,24 +5,78 @@ import {
   splitHangulToJamos,
 } from "koroman";
 
-// Before 하-/해-, final ㅅ has the same stop sound as ㄷ. Feeding that coda
-// to Koroman lets its ㄷ + ㅎ → ㅌ rule handle 깨끗하다 and its inflections.
-function prepareAspiration(text: string): string {
-  return text.replace(/[가-힣]+/gu, word => word.normalize("NFD")
-    .replace(/\u11ba(?=\u1112[\u1161\u1162])/gu, "\u11ae")
-    .normalize("NFC"));
+import { koreanBoundaryHints } from "./korean-boundary-hints.js";
+
+type BoundaryAction = keyof typeof koreanBoundaryHints;
+type BoundaryHint = { word: string; offset: number; action: BoundaryAction };
+
+const hintsByPair = new Map<string, BoundaryHint[]>();
+for (const action of Object.keys(koreanBoundaryHints) as BoundaryAction[]) {
+  for (const marked of koreanBoundaryHints[action]) {
+    const offset = marked.indexOf("|");
+    const word = marked.replace("|", "");
+    const pair = word.slice(offset - 1, offset + 1);
+    const hints = hintsByPair.get(pair) ?? [];
+    hints.push({ word, offset, action });
+    hintsByPair.set(pair, hints);
+  }
+}
+for (const hints of hintsByPair.values()) {
+  hints.sort((a, b) => b.word.length - a.word.length || b.offset - a.offset);
+}
+
+// Positional jamo: final ㄴ, ㅁ, ㄹ, ㅌ, ㅍ and their corresponding onsets.
+const onsetForCoda: Readonly<Record<string, string>> = {
+  "ᆫ": "ᄂ", "ᆷ": "ᄆ", "ᆯ": "ᄅ", "ᇀ": "ᄐ", "ᇁ": "ᄑ",
+};
+
+function boundaryAction(word: string, i: number, coda: string, vowel: string): BoundaryAction {
+  const hints = hintsByPair.get(word.slice(i - 1, i + 1));
+  const lexical = hints?.find(({ word: context, offset }) =>
+    i >= offset && word.startsWith(context, i - offset));
+  if (lexical) return lexical.action;
+
+  // ㄴ/ㅁ link to an empty onset. Lexical boundaries above can block
+  // liaison or insert ㄴ, as in 담요 and 솜이불.
+  if (coda === "ᆫ" || coda === "ᆷ") return "carry";
+  // 에- and 으- particles/endings preserve an aspirated coda as the next onset.
+  if ((coda === "ᇀ" || coda === "ᇁ") && (vowel === "ᅦ" || vowel === "ᅳ")) return "carry";
+  return "keep";
+}
+
+function prepareWord(word: string): string {
+  const syllables = Array.from(prepareFinalIp(word), char => char.normalize("NFD"));
+  for (let i = 1; i < syllables.length; i++) {
+    const previous = syllables[i - 1]!;
+    const current = syllables[i]!;
+    if (previous.length !== 3 || current[0] !== "ᄋ") continue;
+    const coda = previous.charAt(2);
+    switch (boundaryAction(word, i, coda, current.charAt(1))) {
+      case "carry": {
+        const onset = onsetForCoda[coda];
+        if (onset) {
+          syllables[i - 1] = previous.slice(0, -1);
+          syllables[i] = onset + current.slice(1);
+        }
+        break;
+      }
+      case "insertN":
+        syllables[i] = "ᄂ" + current.slice(1);
+        break;
+    }
+  }
+  // Before 하-/해-, final ㅅ feeds Koroman's existing ㄷ + ㅎ → ㅌ rule.
+  return syllables.join("").replace(/\u11ba(?=\u1112[\u1161\u1162])/gu, "\u11ae").normalize("NFC");
 }
 
 /** Avoid Koroman's mutable global dictionary: guides depend only on the input. */
 export function romanizeKorean(text: string): string {
-  return romanize(prepareAspiration(text), { useCustomDictionary: false });
+  return romanize(text.replace(/[가-힣]+/gu, prepareWord), { useCustomDictionary: false });
 }
 
 /**
  * Koroman 1.0.16's -잎 prepass is not exported from its package entry point.
- * Mirror that small deterministic prepass before using its exported jamo
- * pipeline. The joined result is checked against romanize() below, so an
- * upstream behavior change cannot silently produce a different guide.
+ * Apply it before ordinary liaison so that e.g. 밤잎 retains its inserted ㄴ.
  */
 function prepareFinalIp(text: string): string {
   if (text.length < 2 || !text.endsWith("잎")) return text;
@@ -42,7 +96,7 @@ function prepareFinalIp(text: string): string {
  */
 export function getKoreanSyllableSpellings(text: string): string[] | null {
   if (!/^[가-힣]+$/u.test(text)) return null;
-  const { jamoString } = splitHangulToJamos(prepareFinalIp(prepareAspiration(text)));
+  const { jamoString } = splitHangulToJamos(prepareWord(text));
   const pronounced = applyPronunciationRules(jamoString);
   // A silent onset may be removed by the ㅎ + ㅇ rule (좋아 → jo / a).
   // In `ll`, the first l is the preceding coda, the second the next onset.

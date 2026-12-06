@@ -446,6 +446,11 @@ is converted before splitting its pronunciation into syllables, preserving
 contextual changes: `국물` → `국/gung`, `물/mul`; `같이` → `같/ga`, `이/chi`.
 Lingop also handles final ㅅ before 하-/해-. For example, `깨끗하다` reads
 `깨/kkae`, `끗/kkeu`, `하/ta`, `다/da`.
+A final consonant can move to the next onset, as in `음악` → `음/eu`, `악/mak`.
+For boundaries that depend on the word, the reader uses compact hints compiled
+from the Korean Basic Dictionary. For example, `동영상` gains an n, and `필요`
+has a single r. Matching lexemes carry these decisions into compounds and
+inflected forms. Generation and attribution are documented in THIRD_PARTY_NOTICES.md.
 The guides follow Koroman’s romanization conventions.
 NFC normalization and edge `‿` markers are preserved. Mixed-script tokens or
 unrecognized intermediate structures receive a whole-token guide instead of

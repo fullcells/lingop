@@ -80,6 +80,38 @@ describe("Korean contextual spelling guides", () => {
     ["비슷하다", ["bi", "seu", "ta", "da"]],
     ["못하다", ["mo", "ta", "da"]],
     ["깨끗이", ["kkae", "kkeu", "si"]],
+    ["동영상", ["dong", "nyeong", "sang"]],
+    ["필요하다", ["pi", "ryo", "ha", "da"]],
+    ["검은색", ["geo", "meun", "saek"]],
+    ["앞에", ["a", "pe"]],
+    ["안에", ["a", "ne"]],
+    ["앞으로", ["a", "peu", "ro"]],
+    ["파인애플", ["pa", "i", "nae", "peul"]],
+    ["문어", ["mu", "neo"]],
+    ["음악가", ["eu", "mak", "ga"]],
+    ["음악", ["eu", "mak"]],
+    ["밑에", ["mi", "te"]],
+    ["편의점", ["pyeo", "nui", "jeom"]],
+    ["손에는", ["so", "ne", "neun"]],
+    ["마음에", ["ma", "eu", "me"]],
+    ["옆으로", ["yeo", "peu", "ro"]],
+    ["밭에서", ["ba", "te", "seo"]],
+    ["문이", ["mu", "ni"]],
+    ["검은빛", ["geo", "meun", "bit"]],
+    ["농익은", ["nong", "ni", "geun"]],
+    ["불필요해", ["bul", "pi", "ryo", "hae"]],
+    ["월요일", ["wo", "ryo", "il"]],
+    ["동영상으로", ["dong", "nyeong", "sang", "eu", "ro"]],
+    ["완행열차", ["wan", "haeng", "nyeol", "cha"]],
+    ["경영상", ["gyeong", "yeong", "sang"]],
+    ["알약", ["al", "lyak"]],
+    ["담요", ["dam", "nyo"]],
+    ["솜이불", ["som", "ni", "bul"]],
+    ["밭이", ["ba", "chi"]],
+    ["열여섯", ["yeol", "lyeo", "seot"]],
+    ["밤잎", ["bam", "nip"]],
+    ["은행잎", ["eun", "haeng", "nip"]],
+    ["흰색", ["huin", "saek"]],
     ["좋다", ["jo", "ta"]],
     ["좋아", ["jo", "a"]],
     ["닭이", ["dal", "gi"]],
@@ -111,6 +143,14 @@ describe("Korean contextual spelling guides", () => {
       phrase.normalize("NFD"), expected[1],
     ]);
     await expect(getMainScriptReadingGuideToken("ko", phrase)).resolves.toEqual([expected]);
+  });
+
+  it("uses the same boundaries in mixed text and keeps separate words separate", async () => {
+    const text = "동영상 2개, 필요해! 손 안에";
+    const expected = [text, "dongnyeongsang 2gae, piryohae! son ane"];
+    await expect(getMainScriptReadingGuidePart("ko", text.normalize("NFD")))
+      .resolves.toEqual([text.normalize("NFD"), expected[1]]);
+    await expect(getMainScriptReadingGuideToken("ko", text)).resolves.toEqual([expected]);
   });
 
   it("preserves affix markers around contextual guides", async () => {
