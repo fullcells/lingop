@@ -259,6 +259,26 @@ const mainTextFontFamiliesByLang: Partial<Record<string, string>> = {
   tok: "Linja Laso",
 };
 
+/**
+ * Google Fonts' Noto Sans JP: 124 small WOFF2 slices, each declared with a
+ * unicode-range, so a page downloads only the slices holding the characters it
+ * shows (typically a few hundred KB) instead of the 9 MB TTF. Every character
+ * stays available; a new one fetches its slice. 20261207.
+ *
+ * AnnotatedTextView adds this stylesheet itself whenever it shows Japanese, as a
+ * React-hoisted <link> (deduplicated, placed in <head>, server-rendered).
+ * Consumers that use "Noto Sans JP" elsewhere can add the same <link>, or import
+ * `lingop/ui/next/noto-sans-jp-local.css` to use the bundled TTF instead (for
+ * print or offline use).
+ */
+export const NOTO_SANS_JP_STYLESHEET_URL =
+  "https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@100..900&display=swap";
+
+/** Hosted web-font stylesheets for main-text fonts that are not bundled in annotated-text.css. */
+const mainTextWebFontStylesheetsByLang: Partial<Record<string, string>> = {
+  ja: NOTO_SANS_JP_STYLESHEET_URL,
+};
+
 function isWordToken(token: AnnotatedToken): boolean {
   return token.isWord === 1;
 }
@@ -1248,6 +1268,7 @@ function LoadedAnnotatedTextViewComponent({
   }, [campEnglish, spellingSystem, explicitReading, explicitSpellingSystem, preparedSpelling, englishPrefs]);
   // DISPLAY: FONTS (also used by image exports).
   const mainLangFont = mainTextFontFamiliesByLang[linearizedAText.lang];
+  const mainLangFontStylesheet = mainTextWebFontStylesheetsByLang[linearizedAText.lang];
   const activeWordDetailHandler = enableWordStreaks
     ? (userWordStreaksData ? l10nWordDetailHandler : undefined)
     : l10nWordDetailHandler;
@@ -1630,6 +1651,10 @@ function LoadedAnnotatedTextViewComponent({
               : "row",
       }}
     >
+      {/* React 19 hoists this to <head> and loads it once per page. */}
+      {mainLangFontStylesheet && (
+        <link rel="stylesheet" href={mainLangFontStylesheet} precedence="lingop-web-fonts" />
+      )}
       {/* ACTION BUTTONS: START (LEFT) */}
       {/* Future: Smarter "splitting" of Action Buttons (on LEFT_RIGHT vs TOP),
           as actions increase. They may move into their own wrapper; now that

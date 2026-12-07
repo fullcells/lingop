@@ -1,0 +1,11 @@
+/* Opt-in: the bundled Noto Sans JP variable TTF (about 9 MB), for print, PDF or
+ * offline use, or for "Noto Sans JP" text outside AnnotatedTextView. Web pages
+ * normally rely on the sliced Google Fonts copy that AnnotatedTextView loads
+ * (NOTO_SANS_JP_STYLESHEET_URL), which downloads only the characters shown. */
+@font-face {
+  font-family: "Noto Sans JP";
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url("./fonts/NotoSansJP-VariableFont_wght.ttf") format("truetype");
+}

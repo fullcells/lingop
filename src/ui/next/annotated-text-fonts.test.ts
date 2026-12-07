@@ -14,7 +14,6 @@ describe("AnnotatedTextView fonts", () => {
     const fontFiles = [
       "LS_Jyutping.ttf",
       "NotoEmoji-Regular.ttf",
-      "NotoSansJP-VariableFont_wght.ttf",
       "linja_laso_regular.otf",
     ];
 
@@ -22,5 +21,15 @@ describe("AnnotatedTextView fonts", () => {
       expect(stylesheet).toContain(`./fonts/${fontFile}`);
       await expect(access(`${uiDirectory}/fonts/${fontFile}`)).resolves.toBeUndefined();
     }
+  });
+
+  it("leaves Noto Sans JP to Google Fonts, with the bundled TTF as an opt-in stylesheet", async () => {
+    const stylesheet = await readFile(`${uiDirectory}/annotated-text.css`, "utf8");
+    expect(stylesheet).not.toContain("NotoSansJP-VariableFont_wght.ttf");
+
+    const local = await readFile(`${uiDirectory}/noto-sans-jp-local.css`, "utf8");
+    expect(local).toContain('font-family: "Noto Sans JP"');
+    expect(local).toContain("./fonts/NotoSansJP-VariableFont_wght.ttf");
+    await expect(access(`${uiDirectory}/fonts/NotoSansJP-VariableFont_wght.ttf`)).resolves.toBeUndefined();
   });
 });

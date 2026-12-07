@@ -10,14 +10,9 @@
    * approximately 24 MB Noto Color Emoji font documented below. */
 }
 
-@font-face {
-  font-family: "Noto Sans JP";
-  font-style: normal;
-  font-weight: 100 900;
-  font-display: swap;
-  src: url("./fonts/NotoSansJP-VariableFont_wght.ttf") format("truetype");
-  /* WOFF2 would reduce transfer size; retain OmniAccess's source font for now. */
-}
+/* Noto Sans JP is no longer declared here: AnnotatedTextView loads Google Fonts'
+ * sliced copy when it shows Japanese (see NOTO_SANS_JP_STYLESHEET_URL). For the
+ * bundled 9 MB TTF instead (print, offline), import noto-sans-jp-local.css. */
 
 @font-face {
   font-family: "LS Jyutping";

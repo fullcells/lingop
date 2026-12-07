@@ -1412,8 +1412,25 @@ Applications provide their own translations, `AnnotatedText` values, icon
 textures, colors, and TTS function. This keeps game content and visual identity
 outside the shared renderer.
 
-The ATV stylesheet includes its LS Jyutping, Noto Sans JP, and Linja Laso font
-assets, so consumers do not need to copy OmniAccess's `/public/fonts` files.
+The ATV stylesheet includes its LS Jyutping and Linja Laso font assets, so
+consumers do not need to copy OmniAccess's `/public/fonts` files.
+
+Noto Sans JP comes from Google Fonts instead. Its single-file TTF is about 9 MB,
+and any Japanese text downloaded all of it. Google serves it in 124 small slices,
+each declared with a `unicode-range`, so a page fetches only the slices holding
+the characters it shows; every character remains available. Whenever ATV shows
+Japanese it adds `NOTO_SANS_JP_STYLESHEET_URL` as a React-hoisted `<link>`
+(deduplicated, placed in `<head>`, included in server rendering). The visitor's
+browser therefore contacts Google's font servers on pages that show Japanese.
+
+Consumers that use `"Noto Sans JP"` outside ATV (print layouts, for example) can
+render the same `<link>`, or import the bundled TTF, which remains in the
+package:
+
+```ts
+import "lingop/ui/next/noto-sans-jp-local.css"; // ~9 MB; print, PDF or offline use
+```
+
 OmniAccess's approximately 24 MB `NotoColorEmoji-Regular.ttf` is deliberately
 not bundled: its CBDT/CBLC format carries a substantial download cost and can
 be slow or unstable in Safari/WebKit. The exported stylesheet contains a
