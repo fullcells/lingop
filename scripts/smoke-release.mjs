@@ -43,6 +43,19 @@ try {
   `], { cwd: consumer, stdio: "inherit" });
   execFileSync(process.execPath, ["--input-type=module", "-e", `
     import assert from "node:assert/strict";
+    import { registerHooks } from "node:module";
+    registerHooks({
+      resolve(specifier, context, nextResolve) {
+        assert.doesNotMatch(specifier, /^wink-lemmatizer$/, "Standalone speech should load without the English lemmatizer");
+        return nextResolve(specifier, context);
+      },
+    });
+    const speech = await import("lingop/ui/next/speech-synth-tts");
+    assert.equal(typeof speech.speak, "function");
+    assert.equal(typeof speech.getActiveVoiceForLang, "function");
+  `], { cwd: consumer, stdio: "inherit" });
+  execFileSync(process.execPath, ["--input-type=module", "-e", `
+    import assert from "node:assert/strict";
     import { localStrokeDataProvider } from "lingop/stroke-order";
     // Exercise the browser loader against the static modules in the installed tarball.
     const moduleURL = new URL("./browser-provider.js", import.meta.resolve("lingop/stroke-order"));

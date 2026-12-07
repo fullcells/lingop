@@ -1605,6 +1605,8 @@ await speechSynthTTS.speak({
 });
 ```
 
+To load speech on demand, import `lingop/ui/next/speech-synth-tts` (`import("lingop/ui/next/speech-synth-tts")`), not `import("lingop/ui/next")`. A dynamic import of the barrel brings in all of Lingop's UI, including the English lemmatizer's 1.3 MB word list.
+
 For English word explanations that contain Cantonese or Japanese words, pass
 `embeddedLang` explicitly so Han characters use the learning language rather
 than the English voice's language guess:

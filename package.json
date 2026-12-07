@@ -1,6 +1,6 @@
 {
   "name": "lingop",
-  "version": "0.7.996",
+  "version": "0.7.997",
   "description": "Shared TypeScript code for Lingo web and native apps.",
   "type": "module",
   "exports": {
@@ -103,6 +103,10 @@
     "./ui/next/camp-lingo-auth-form": {
       "types": "./dist/ui/next/camp-lingo-auth-form.d.ts",
       "default": "./dist/ui/next/camp-lingo-auth-form.js"
+    },
+    "./ui/next/speech-synth-tts": {
+      "types": "./dist/ui/next/speech-synth-tts.d.ts",
+      "default": "./dist/ui/next/speech-synth-tts.js"
     },
     "./ui/next/anchored-popover": {
       "types": "./dist/ui/next/anchored-popover.d.ts",
