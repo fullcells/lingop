@@ -444,7 +444,14 @@ aligned per grapheme (for example, `선생님` becomes `선/seon`, `생/saeng`,
 Korean local guides use lazily loaded `koroman@1.0.16`. The entire Hangul token
 is converted before splitting its pronunciation into syllables, preserving
 contextual changes: `국물` → `국/gung`, `물/mul`; `같이` → `같/ga`, `이/chi`.
-These are Koroman romanizations, not exhaustive phonetic transcriptions.
+Lingop also handles final ㅅ before 하-/해-. For example, `깨끗하다` reads
+`깨/kkae`, `끗/kkeu`, `하/ta`, `다/da`.
+A final consonant can move to the next onset, as in `음악` → `음/eu`, `악/mak`.
+For boundaries that depend on the word, the reader uses compact hints compiled
+from the Korean Basic Dictionary. For example, `동영상` gains an n, and `필요`
+has a single r. Matching lexemes carry these decisions into compounds and
+inflected forms. Generation and attribution are documented in THIRD_PARTY_NOTICES.md.
+The guides follow Koroman’s romanization conventions.
 NFC normalization and edge `‿` markers are preserved. Mixed-script tokens or
 unrecognized intermediate structures receive a whole-token guide instead of
 speculative alignment. Joined syllable guides must equal the full conversion.
@@ -1855,7 +1862,7 @@ migration or automatic consumer data switch occurs when installing this release.
 
 ## Contextual Japanese pronunciation
 
-Use `getAnnotatedSpelling(annotation, spellingSystem)` from `lingop/core/language` for a complete annotation. It returns `text` plus per-token parts containing `chars`, `spelling`, `sourcePartIndices` and `unresolved`. Source annotations, glosses and word boundaries are never rewritten. WanaKana performs kana/romaji conversion; the shared adapter carries neighbouring kana context and retains alignment for doubled consonants, contracted kana, n separators and long vowels. An indivisible multi-character source reading remains indivisible. Missing kanji readings remain unresolved, while kana can read themselves.
+Use `getAnnotatedSpelling(annotation, spellingSystem)` from `lingop/core/language` for a complete annotation. It returns `text` plus per-token parts containing `chars`, `spelling`, `sourcePartIndices` and `unresolved`. Source annotations, glosses and word boundaries are never rewritten. WanaKana performs kana/romaji conversion; the shared adapter carries neighbouring kana context and retains alignment for doubled consonants, contracted kana, n separators and long vowels. Foreign-sound katakana use Hepburn spellings (フィンランド → `finrando`, ティモール → `timooru`, ヴァヌアツ → `vanuatsu`, イェメン → `yemen`, クァ → `kwa`) and long vowels stay doubled (ニュージーランド → `nyuujiirando`), not macrons. An indivisible multi-character source reading remains indivisible. Missing kanji readings remain unresolved, while kana can read themselves.
 
 English web readers default to Camp Lingo Phonemes, One Accent, US, with spelling shown on hint. A saved visibility preference takes precedence. The shared picker stores independent choices for One Accent, the Accent Diff pair, and Camp Lingo Diacritics in browser local storage. To prepare the same display outside the picker, pass an English reading to the formatter:
 

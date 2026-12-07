@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { getAnnotatedSpelling, getSpellingPartDisplay } from './annotation-spelling.js';
+import { toJapaneseRomaji } from './japanese-spelling.js';
 import { SpellingSystem as S } from './spelling-systems.js';
 import type { AnnotatedToken, PhoneticToken } from '../annotation/types.js';
 const word = (parts: PhoneticToken): AnnotatedToken => ({ text: parts.map(p => p[0]).join(''), isWord: 1, phoneticToken: parts });
@@ -27,6 +28,27 @@ describe('aligned Japanese spelling', () => {
       expect(result.text).toBe('koohii');
       expect(result.tokens[0]!.map(p=>p.spelling)).toEqual(['ko','o','hi','i']);
     }
+  });
+  it('spells foreign-sound katakana in Hepburn with doubled long vowels', async () => {
+    const chars = (text: string) => [...text].map(c => [c]) as PhoneticToken;
+    const cases: Record<string, string> = {
+      フィンランド: 'finrando', スウェーデン: 'suweeden', フィジー: 'fijii', ティモール: 'timooru',
+      ヴァヌアツ: 'vanuatsu', セーシェル: 'seesheru', ニュージーランド: 'nyuujiirando',
+      ファ: 'fa', フィ: 'fi', フェ: 'fe', フォ: 'fo', ティ: 'ti', ディ: 'di', トゥ: 'tu', ドゥ: 'du',
+      ウィ: 'wi', ウェ: 'we', ウォ: 'wo', ヴァ: 'va', ヴィ: 'vi', ヴ: 'vu', ヴェ: 've', ヴォ: 'vo',
+      シェ: 'she', ジェ: 'je', チェ: 'che', ツァ: 'tsa', ツィ: 'tsi', ツェ: 'tse', ツォ: 'tso',
+      イェ: 'ye', クァ: 'kwa', グァ: 'gwa', イェメン: 'yemen', ネーヴィス: 'neevisu',
+      スパゲッティ: 'supagetti', ッツァ: 'ttsa', ティー: 'tii', ヴォー: 'voo', ふぃ: 'fi', コンイェ: "kon'ye",
+    };
+    for (const [kana, romaji] of Object.entries(cases)) {
+      expect((await format(chars(kana))).text, kana).toBe(romaji);
+      expect(toJapaneseRomaji(kana), kana).toBe(romaji);
+    }
+    const finland = await format(chars('フィンランド'));
+    expect(finland.tokens[0]!.map(p => [p.chars, p.spelling, p.sourcePartIndices])).toEqual(
+      [['フィ','fi',[0,1]],['ン','n',[2]],['ラ','ra',[3]],['ン','n',[4]],['ド','do',[5]]]);
+    expect((await format([['伊','い'],['ェ','ぇ'],['メン','めん']])).tokens[0]!.map(p => p.spelling)).toEqual(['ye','men']);
+    expect((await format(chars('スパゲッティー'))).tokens[0]!.map(p => p.spelling)).toEqual(['su','pa','ge','t','ti','i']);
   });
   it('keeps word and punctuation boundaries while using adjacent counter context', async () => {
     const tokens = [word([['1','いっ']]), word([['本','ぽん']])];

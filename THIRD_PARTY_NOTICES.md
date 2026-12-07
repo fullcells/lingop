@@ -73,3 +73,14 @@ Rime/CNS sequence, and the names of the references used. A small fixture of
 pinned GlyphWiki records (`scripts/fixtures/cantonese-stroke-order-kage.json`)
 lets the derivation be tested offline. Normal builds and consumer devices perform no KAGE conversion and
 make no network requests.
+
+## Korean pronunciation boundary data
+
+The marked contexts in `src/core/language/korean-boundary-hints.ts` are adapted
+from the National Institute of Korean Language's [Korean Basic Dictionary](https://krdict.korean.go.kr/eng),
+19 June 2026 export, [source revision](https://github.com/spellcheck-ko/korean-dict-nikl/tree/009b480a924c5c4b7ed83635769da6c519fc7ab3/krdict).
+The original dictionary data and the adapted boundary data are available under
+[Creative Commons Attribution-ShareAlike 2.0 Korea](https://creativecommons.org/licenses/by-sa/2.0/kr/).
+Lingop compares headword spellings and pronunciations to derive decisions about
+individual consonant boundaries. To regenerate the hints, run
+`python3 scripts/generate-korean-boundaries.py /path/to/krdict` with the pinned XML files.
