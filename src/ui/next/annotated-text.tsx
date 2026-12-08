@@ -192,6 +192,9 @@ export type AnnotatedTextViewProps = {
   preparedSpelling?: AnnotatedSpelling;
   /** Build-time emoji results by English gloss. A null entry is a resolved miss. */
   preparedGlossEmojis?: Readonly<Record<string, string | null>>;
+  /** Build-time glossTextTipLang glosses by English gloss. A null entry is a
+   * resolved miss and shows the English gloss. */
+  preparedTipLangGlosses?: Readonly<Record<string, string | null>>;
   englishReading?: EnglishReading;
   showSpelling?: TripleDisplayState;
   showMainText?: boolean;
@@ -809,6 +812,8 @@ type TokenGlossViewProps = {
   showGlossEmoji: TripleDisplayState;
   showTokenGlossPrefix_TO__: boolean;
   resolvedEmoji: string | null | undefined;
+  /** Undefined fetches the tip-language gloss; null falls back to English. */
+  preparedTipLangGloss: string | null | undefined;
 };
 
 function getTokenEnglishGloss(
@@ -842,6 +847,7 @@ function TokenGlossView({
   showGlossEmoji,
   showTokenGlossPrefix_TO__,
   resolvedEmoji,
+  preparedTipLangGloss,
 }: TokenGlossViewProps): ReactNode {
   // 20260223 Note, updated 20260824: userWordStreaks is optional so ATV
   // consumers without streak-driven behavior do not need the provider.
@@ -866,7 +872,9 @@ function TokenGlossView({
     tipLangGlossResult.glossTextTipLang === glossTextTipLang
       ? tipLangGlossResult.tipLangGloss
       : null;
+  const hasPreparedTipLangGloss = preparedTipLangGloss !== undefined;
   const shouldFetchTipLangGloss =
+    !hasPreparedTipLangGloss &&
     showGlossText !== "NEVER" &&
     !!enGloss &&
     !!glossTextTipLang &&
@@ -875,7 +883,9 @@ function TokenGlossView({
     shouldFetchTipLangGloss && matchingTipLangGloss === null;
   const tipLangGloss = ilike(glossTextTipLang, "en")
     ? enGloss
-    : matchingTipLangGloss ?? enGloss;
+    : hasPreparedTipLangGloss
+      ? preparedTipLangGloss ?? enGloss
+      : matchingTipLangGloss ?? enGloss;
   const generatedEmoji = resolvedEmoji ?? null;
   const emoji =
     generatedEmoji && isEmojiBlackWhite
@@ -1182,6 +1192,7 @@ function LoadedAnnotatedTextViewComponent({
   spellingSystem: explicitSpellingSystem,
   preparedSpelling,
   preparedGlossEmojis,
+  preparedTipLangGlosses,
   englishReading: explicitReading,
   showSpelling,
   showMainText,
@@ -1910,6 +1921,13 @@ function LoadedAnnotatedTextViewComponent({
                                 ? preparedGlossEmojis[tokenEnglishGloss]
                                 : matchingEmojiBatch?.[tokenEnglishGloss])
                               : null
+                          }
+                          preparedTipLangGloss={
+                            tokenEnglishGloss &&
+                            preparedTipLangGlosses &&
+                            Object.hasOwn(preparedTipLangGlosses, tokenEnglishGloss)
+                              ? preparedTipLangGlosses[tokenEnglishGloss]
+                              : undefined
                           }
                         />
                       )}
