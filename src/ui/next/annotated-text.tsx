@@ -190,6 +190,8 @@ export type AnnotatedTextViewProps = {
   spellingSystem?: SpellingSystem | null;
   /** Build-time formatting from getAnnotatedSpelling; keeps original annotation intact. */
   preparedSpelling?: AnnotatedSpelling;
+  /** Build-time emoji results by English gloss. A null entry is a resolved miss. */
+  preparedGlossEmojis?: Readonly<Record<string, string | null>>;
   englishReading?: EnglishReading;
   showSpelling?: TripleDisplayState;
   showMainText?: boolean;
@@ -1179,6 +1181,7 @@ function LoadedAnnotatedTextViewComponent({
   annotatedText,
   spellingSystem: explicitSpellingSystem,
   preparedSpelling,
+  preparedGlossEmojis,
   englishReading: explicitReading,
   showSpelling,
   showMainText,
@@ -1288,10 +1291,11 @@ function LoadedAnnotatedTextViewComponent({
         .map((token) =>
           getTokenEnglishGloss(token, showTokenGlossPrefix_TO__),
         )
-        .filter((gloss): gloss is string => !!gloss),
+        .filter((gloss): gloss is string => !!gloss && !(preparedGlossEmojis && Object.hasOwn(preparedGlossEmojis, gloss))),
     )];
   }, [
     activeWordDetailHandler,
+    preparedGlossEmojis,
     linearizedAText.tokens,
     resolvedShowGlossEmoji,
     showTokenGlossPrefix_TO__,
@@ -1902,7 +1906,9 @@ function LoadedAnnotatedTextViewComponent({
                           }
                           resolvedEmoji={
                             tokenEnglishGloss
-                              ? matchingEmojiBatch?.[tokenEnglishGloss]
+                              ? (preparedGlossEmojis && Object.hasOwn(preparedGlossEmojis, tokenEnglishGloss)
+                                ? preparedGlossEmojis[tokenEnglishGloss]
+                                : matchingEmojiBatch?.[tokenEnglishGloss])
                               : null
                           }
                         />

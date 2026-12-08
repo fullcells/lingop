@@ -1,0 +1,25 @@
+import React from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { expect, it } from "vitest";
+import { AnnotatedTextView } from "./annotated-text.js";
+import type { AnnotatedText } from "../../core/annotation/types.js";
+
+const annotation: AnnotatedText = {
+  lang: "es", lang_text: "paraguas rojo", containsPhonetics: false, containsGloss: true,
+  ref: null, owner_id: null, tokens: [
+    { text: "paraguas", isWord: 1, gloss: "umbrella" },
+    { text: " ", isWord: 0 },
+    { text: "rojo", isWord: 1, gloss: "red" },
+  ],
+};
+
+it("renders prepared emoji and known misses immediately, leaving only missing entries pending", () => {
+  const render = (preparedGlossEmojis: Record<string, string | null>) => renderToStaticMarkup(
+    <AnnotatedTextView annotatedText={annotation} showGlossEmoji="ALWAYS" showGlossText="ALWAYS"
+      enableWordStreaks={false} preparedGlossEmojis={preparedGlossEmojis} />,
+  );
+  const complete = render({ umbrella: "🌂", red: null });
+  expect(complete).toContain("🌂");
+  expect(complete).not.toContain('aria-label="Loading emoji"');
+  expect(render({ umbrella: "🌂" }).match(/aria-label="Loading emoji"/g)).toHaveLength(1);
+});
