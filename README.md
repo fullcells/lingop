@@ -583,9 +583,11 @@ their source-build `prepare` hook remain supported. Imports do not change.
 ## Release a New Version
 
 1. Update the version in `package.json` and `package-lock.json` (for example,
-   `npm version patch --no-git-tag-version --ignore-scripts`). Keep the last
-   number readable: once it would pass 99, bump the minor version instead
-   (`npm version minor …`, for example 0.8.99 → 0.9.0). 0.7.1000 was
+   `npm version patch --no-git-tag-version --ignore-scripts`). The patch
+   number runs from 0 to 999 (at most three digits); once it would pass 999,
+   bump the minor version instead (`npm version minor …`, for example
+   0.8.999 → 0.9.0). Write versions without leading zeros (0.9.0, not
+   0.9.000): npm treats zero-padded versions as invalid. 0.7.1000 was
    republished unchanged as 0.8.0 for this reason; use 0.8.0 or later.
 2. Commit and push the source changes, then push a matching `vX.Y.Z` tag.
 3. The **Release prebuilt lingop** GitHub Actions workflow builds, tests, packages,
