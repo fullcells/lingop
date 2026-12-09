@@ -1,3 +1,4 @@
+export { invalidateFetchLocalizationCache } from "./fetch-localization.js";
 export {
   callTranslateCreateLimitedAnon,
   callTranslate_storeForOwner,

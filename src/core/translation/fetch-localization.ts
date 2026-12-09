@@ -52,6 +52,13 @@ export type FetchLocalizationInput = {
   fetchImpl?: FetchLocalizationFetch;
   backendTarget?: BackendTarget | undefined;
   useStagingBackend?: boolean | undefined;
+  /**
+   * When true, a request that resolves to null or rejects is dropped from the shared
+   * request cache once it settles, so the next call for the same content fetches again.
+   * By default every result, failures included, is kept for the runtime's lifetime.
+   * Concurrent calls still share one request either way.
+   */
+  retryAfterFailure?: boolean | undefined;
 };
 
 const inflightFetchLocalizationRequests = new Map<string, Promise<Localization | null>>();
@@ -403,16 +410,25 @@ export default async function utilsFetchLocalization(
   // properly abstracted to utils.
   const key = getFetchLocalizationCacheKey(input);
 
-  const inflightRequest = inflightFetchLocalizationRequests.get(key);
-  if (inflightRequest) return inflightRequest;
+  let request = inflightFetchLocalizationRequests.get(key);
+  if (!request) {
+    request = _fetchLocalization2(input);
+    inflightFetchLocalizationRequests.set(key, request);
+  }
 
-  const fetchPromise = _fetchLocalization2(input);
-  inflightFetchLocalizationRequests.set(key, fetchPromise);
+  // By default keep this promise cached for the tab/runtime lifetime, matching legacy
+  // behavior, even when it failed.
+  if (!input.retryAfterFailure) return request;
 
+  let localization: Localization | null = null;
   try {
-    return await fetchPromise;
+    localization = await request;
+    return localization;
   } finally {
-    // Keep this promise cached for the tab/runtime lifetime, matching legacy behavior.
-    // Delete this map entry here if fetchLocalization should refetch after resolution.
+    // A failed public request (HTTP error, network error or invalid row) resolves to null
+    // or rejects. Forget it so the next call can recover, unless it was already replaced.
+    if (localization === null && inflightFetchLocalizationRequests.get(key) === request) {
+      inflightFetchLocalizationRequests.delete(key);
+    }
   }
 }

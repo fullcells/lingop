@@ -1039,6 +1039,38 @@ describe("createLingoDataClient", () => {
     });
   });
 
+  it("passes retryAfterFailure through to public localization requests", async () => {
+    const sourceContent = {
+      owner_id: "public-owner",
+      lang: "en",
+      text: "client retry after failure",
+      ref: { file: "lingodex" },
+    } as const;
+    const translation = makeTranslationRow(30, {
+      source_text: sourceContent.text,
+      target_text: "client retry translated",
+      owner_id: "public-owner",
+      ref: { file: "lingodex" },
+    });
+    const fetchImpl = vi.fn()
+      .mockRejectedValueOnce(new TypeError("Failed to fetch"))
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        text: async () => "",
+        json: async () => translation,
+      });
+    vi.stubGlobal("fetch", fetchImpl);
+    const client = createLingoDataClient();
+    const input = { l10n_lang: "th", sourceContent, isPublic: true, retryAfterFailure: true };
+
+    await expect(client.fetchLocalization(input)).rejects.toThrow("Failed to fetch");
+    await expect(client.fetchLocalization(input)).resolves.toMatchObject({
+      text: "client retry translated",
+    });
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+  });
+
   it("invalidates cached localization promises after translation edits", async () => {
     const sourceContent = {
       owner_id: "owner-1",

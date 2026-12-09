@@ -5,7 +5,10 @@ import {
   BE_API_PRODUCTION_URL,
   BE_API_STAGING_URL,
 } from "../backend-api.js";
-import utilsFetchLocalization, { type TranslationCacheRef } from "./fetch-localization.js";
+import utilsFetchLocalization, {
+  invalidateFetchLocalizationCache,
+  type TranslationCacheRef,
+} from "./fetch-localization.js";
 import type { SupabaseTranslationClient, TranslationRow } from "./types.js";
 import type { SourceContent } from "../misc.js";
 
@@ -329,5 +332,143 @@ describe("utilsFetchLocalization", () => {
       translationRow: generatedTranslation,
     });
     expect(fetchImpl.mock.calls[0]?.[0]).toBe(`${url}/api/translate`);
+  });
+
+  describe("failed public requests", () => {
+    function makePublicTranslation(text: string): TranslationRow {
+      return makeTranslationRow(20, {
+        source_text: text,
+        target_text: `${text} (th)`,
+        owner_id: "public-owner",
+        ref: { file: "lingodex" },
+      });
+    }
+
+    function okResponse(row: TranslationRow) {
+      return { ok: true, status: 200, text: async () => "", json: async () => row };
+    }
+
+    const failedResponse = {
+      ok: false,
+      status: 503,
+      text: async () => "unavailable",
+      json: async () => ({ error: "unavailable" }),
+    };
+
+    it("keeps a failed result cached by default", async () => {
+      const sourceContent = makeFileSourceContent("cached failure");
+      const fetchImpl = vi.fn()
+        .mockResolvedValueOnce(failedResponse)
+        .mockResolvedValueOnce(okResponse(makePublicTranslation("cached failure")));
+      const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
+      const input = { l10n_lang: "th", sourceContent, translationsCache: makeCache(), fetchImpl };
+
+      await expect(utilsFetchLocalization(input)).resolves.toBeNull();
+      await expect(utilsFetchLocalization(input)).resolves.toBeNull();
+      expect(fetchImpl).toHaveBeenCalledOnce();
+      consoleError.mockRestore();
+    });
+
+    it("fetches again after an HTTP failure when retryAfterFailure is set", async () => {
+      const sourceContent = makeFileSourceContent("retry http failure");
+      const translation = makePublicTranslation("retry http failure");
+      const fetchImpl = vi.fn()
+        .mockResolvedValueOnce(failedResponse)
+        .mockResolvedValueOnce(okResponse(translation));
+      const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
+      const input = {
+        l10n_lang: "th",
+        sourceContent,
+        translationsCache: makeCache(),
+        fetchImpl,
+        retryAfterFailure: true,
+      };
+
+      await expect(utilsFetchLocalization(input)).resolves.toBeNull();
+      await expect(utilsFetchLocalization(input)).resolves.toMatchObject({
+        text: "retry http failure (th)",
+        translationRow: translation,
+      });
+      expect(fetchImpl).toHaveBeenCalledTimes(2);
+      consoleError.mockRestore();
+    });
+
+    it("fetches again after a network error when retryAfterFailure is set", async () => {
+      const sourceContent = makeFileSourceContent("retry network error");
+      const translation = makePublicTranslation("retry network error");
+      const fetchImpl = vi.fn()
+        .mockRejectedValueOnce(new TypeError("Failed to fetch"))
+        .mockResolvedValueOnce(okResponse(translation));
+      const input = {
+        l10n_lang: "th",
+        sourceContent,
+        translationsCache: makeCache(),
+        fetchImpl,
+        retryAfterFailure: true,
+      };
+
+      await expect(utilsFetchLocalization(input)).rejects.toThrow("Failed to fetch");
+      await expect(utilsFetchLocalization(input)).resolves.toMatchObject({
+        translationRow: translation,
+      });
+      expect(fetchImpl).toHaveBeenCalledTimes(2);
+    });
+
+    it("keeps a successful result cached and shares concurrent requests when retryAfterFailure is set", async () => {
+      const sourceContent = makeFileSourceContent("retry success");
+      const translation = makePublicTranslation("retry success");
+      const fetchImpl = vi.fn(async () => okResponse(translation));
+      // A fresh caller cache each time, so only the shared request cache can avoid a refetch.
+      const call = () => utilsFetchLocalization({
+        l10n_lang: "th",
+        sourceContent,
+        translationsCache: makeCache(),
+        fetchImpl,
+        retryAfterFailure: true,
+      });
+
+      const [first, second] = await Promise.all([call(), call()]);
+      expect(first).toMatchObject({ translationRow: translation });
+      expect(second).toBe(first);
+      await expect(call()).resolves.toBe(first);
+      expect(fetchImpl).toHaveBeenCalledOnce();
+    });
+
+    it("shares one failed request between concurrent callers before retrying", async () => {
+      const sourceContent = makeFileSourceContent("retry concurrent failure");
+      const translation = makePublicTranslation("retry concurrent failure");
+      const fetchImpl = vi.fn()
+        .mockResolvedValueOnce(failedResponse)
+        .mockResolvedValueOnce(okResponse(translation));
+      const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
+      const call = () => utilsFetchLocalization({
+        l10n_lang: "th",
+        sourceContent,
+        translationsCache: makeCache(),
+        fetchImpl,
+        retryAfterFailure: true,
+      });
+
+      await expect(Promise.all([call(), call()])).resolves.toEqual([null, null]);
+      expect(fetchImpl).toHaveBeenCalledOnce();
+      await expect(call()).resolves.toMatchObject({ translationRow: translation });
+      expect(fetchImpl).toHaveBeenCalledTimes(2);
+      consoleError.mockRestore();
+    });
+
+    it("lets invalidateFetchLocalizationCache clear a cached failure", async () => {
+      const sourceContent = makeFileSourceContent("invalidate failure");
+      const translation = makePublicTranslation("invalidate failure");
+      const fetchImpl = vi.fn()
+        .mockResolvedValueOnce(failedResponse)
+        .mockResolvedValueOnce(okResponse(translation));
+      const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
+      const input = { l10n_lang: "th", sourceContent, translationsCache: makeCache(), fetchImpl };
+
+      await expect(utilsFetchLocalization(input)).resolves.toBeNull();
+      invalidateFetchLocalizationCache({ l10n_lang: "th", sourceContent });
+      await expect(utilsFetchLocalization(input)).resolves.toMatchObject({ translationRow: translation });
+      consoleError.mockRestore();
+    });
   });
 });

@@ -172,6 +172,8 @@ export type LingoDataClient = {
     l10n_lang: string;
     sourceContent: SourceContent;
     isPublic?: boolean;
+    /** Fetch again on the next call after a null or failed result, instead of caching it. */
+    retryAfterFailure?: boolean;
   }): Promise<Localization | null>;
   /** Creates and session-caches a localization that has no persistent content reference. */
   createTransientTranslation(input: {
@@ -692,15 +694,18 @@ export function createManagedLingoDataClient({
     l10n_lang,
     sourceContent,
     isPublic = false,
+    retryAfterFailure = false,
   }: {
     l10n_lang: string;
     sourceContent: SourceContent;
     isPublic?: boolean;
+    retryAfterFailure?: boolean;
   }): Promise<Localization | null> {
     return utilsFetchLocalization({
       l10n_lang,
       sourceContent,
       isPublic,
+      retryAfterFailure,
       translationsCache,
       ...(runtimeSupabaseClient
         ? {
