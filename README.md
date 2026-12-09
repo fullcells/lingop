@@ -583,7 +583,10 @@ their source-build `prepare` hook remain supported. Imports do not change.
 ## Release a New Version
 
 1. Update the version in `package.json` and `package-lock.json` (for example,
-   `npm version patch --no-git-tag-version --ignore-scripts`).
+   `npm version patch --no-git-tag-version --ignore-scripts`). Keep the last
+   number readable: once it would pass 99, bump the minor version instead
+   (`npm version minor …`, for example 0.8.99 → 0.9.0). 0.7.1000 was
+   republished unchanged as 0.8.0 for this reason; use 0.8.0 or later.
 2. Commit and push the source changes, then push a matching `vX.Y.Z` tag.
 3. The **Release prebuilt lingop** GitHub Actions workflow builds, tests, packages,
    verifies a clean installation, and publishes `lingop-X.Y.Z.tgz` on the release.
