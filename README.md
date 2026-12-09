@@ -1841,6 +1841,41 @@ including development ports. The same verified-user authentication applies.
 
 Set `linkToTranslateApp={false}` when embedding `CampLingoPricing` inside Translate & Learn. Other consumers link mentions of the app to `https://translate.camplingo.com` in a new tab by default. Translations retain the `{_TRANSLATE_APP_}` placeholder so the component can render the brand and link safely.
 
+#### Funnel analytics
+
+Pass `onFunnelEvent(stage, details)` to measure the pricing → sign-in → checkout
+funnel with your own analytics. Lingop sends no analytics itself.
+
+| Stage | When |
+| --- | --- |
+| `pricing_ready` | The price catalog first loads (once per mount) |
+| `plan_selected` | A Core/Plus checkout button is pressed (signed in or not) |
+| `auth_shown` | A signed-out visitor is sent to sign in (built-in form or `onSignIn`) |
+| `auth_completed` | Sign-in finishes while that request is pending |
+| `auth_back` | The visitor leaves the built-in form with Back to plans |
+| `checkout_requested` | A signed-in checkout request starts |
+| `checkout_redirect` | Just before leaving for Stripe |
+| `checkout_failed` | A checkout request fails |
+| `billing_error` | Any billing error becomes visible |
+
+`details` is an allowlist: `selected_tier`, `currency` (the displayed catalog
+currency, not the charged currency) and `destination` (`checkout` or
+`billing_portal`, on `checkout_redirect`). It never contains user IDs, emails,
+tokens, error text or billing URLs, so a consumer can forward it as is. Billing
+management, downgrades and undoing a scheduled change are not reported.
+
+The callback cannot block billing: thrown errors and rejected promises are
+ignored. Before `checkout_redirect` navigates away, the component waits for the
+returned promise for at most `CAMP_LINGO_PRICING_FUNNEL_REDIRECT_WAIT_MS`
+(1000 ms), so an analytics flush can finish without delaying checkout for long.
+Repeated clicks and re-opened sign-ins produce repeated events; build funnels on
+unique visitors rather than raw counts.
+
+```tsx
+<CampLingoPricing guiLang={guiLang} translate={OAT}
+  onFunnelEvent={async (stage, details) => { track(stage, details); if (stage === "checkout_redirect") await flushAnalytics(); }} />
+```
+
 ### Shared Word Lists V3 title and label UI
 
 `createWordListTitleResolverV3(metadata, glosses)` in `lingop/core` resolves the

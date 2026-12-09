@@ -1,7 +1,7 @@
 import { createElement } from 'react';
 import { act, create, type ReactTestRenderer, type ReactTestInstance } from 'react-test-renderer';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { CampLingoPricing, type CampLingoPricingProps } from './camp-lingo-pricing.js';
+import { CAMP_LINGO_PRICING_FUNNEL_REDIRECT_WAIT_MS, CampLingoPricing, type CampLingoPricingProps } from './camp-lingo-pricing.js';
 import { CAMP_LINGO_PRODUCTS, formatCampLingoAmount } from '../../core/camp-lingo-billing.js';
 
 const fixtures = vi.hoisted(() => ({ auth: {} as any, client: {} as any }));
@@ -140,6 +140,65 @@ it('scheduled or canceling memberships offer management instead of invalid repea
   member.cancelAtPeriodEnd = true;
   await act(async () => window.dispatchEvent(new Event('focus')));
   expect(button('Change to Core')).toBeUndefined(); expect(button('Manage billing')).toBeDefined();
+});
+
+const stages = (spy: ReturnType<typeof vi.fn>) => spy.mock.calls.map(([stage]) => stage);
+it('funnel: signed-out selection reports sign-in shown, back, and later completion', async () => {
+  const funnel = vi.fn(); await render({ onFunnelEvent: funnel });
+  await click('Choose Plus'); await click('Back to plans');
+  expect(stages(funnel)).toEqual(['pricing_ready', 'plan_selected', 'auth_shown', 'auth_back']);
+  expect(funnel).toHaveBeenCalledWith('plan_selected', { selected_tier: 'plus', currency: 'usd' });
+  funnel.mockClear(); await click('Choose Plus');
+  signedIn('free'); await act(async () => tree.update(createElement(CampLingoPricing, { ...props })));
+  expect(stages(funnel)).toEqual(['plan_selected', 'auth_shown', 'auth_completed']);
+});
+it('funnel: a consumer-owned sign-in dialog still reports completion once', async () => {
+  const funnel = vi.fn(); await render({ onFunnelEvent: funnel, onSignIn: vi.fn() });
+  await click('Choose Core');
+  signedIn('free'); await act(async () => tree.update(createElement(CampLingoPricing, { ...props })));
+  await act(async () => tree.update(createElement(CampLingoPricing, { ...props })));
+  expect(stages(funnel).filter(stage => stage === 'auth_completed')).toHaveLength(1);
+});
+it('funnel: signed-in checkout waits for the redirect event and sends only allowlisted details', async () => {
+  signedIn('free'); const pending = deferred(); const funnel = vi.fn((stage: string) => stage === 'checkout_redirect' ? pending.promise : undefined);
+  await render({ onFunnelEvent: funnel });
+  await act(async () => { void button('Choose Plus').props.onClick(); });
+  expect(window.location.assign).not.toHaveBeenCalled();
+  await act(async () => pending.resolve(undefined));
+  expect(window.location.assign).toHaveBeenCalledWith(session.url);
+  expect(stages(funnel)).toEqual(['pricing_ready', 'plan_selected', 'checkout_requested', 'checkout_redirect']);
+  expect(funnel).toHaveBeenLastCalledWith('checkout_redirect', { selected_tier: 'plus', currency: 'usd', destination: 'checkout' });
+  const sent = JSON.stringify(funnel.mock.calls);
+  for (const secret of ['user-1', 'test-token', 'stripe.com', 'localhost']) expect(sent).not.toContain(secret);
+});
+it('funnel: a hanging callback delays checkout by at most the redirect cap', async () => {
+  signedIn('free'); await render({ onFunnelEvent: () => new Promise<void>(() => {}) });
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  try {
+    await act(async () => { void button('Choose Plus').props.onClick(); });
+    expect(window.location.assign).not.toHaveBeenCalled();
+    await act(async () => { await vi.advanceTimersByTimeAsync(CAMP_LINGO_PRICING_FUNNEL_REDIRECT_WAIT_MS); });
+    expect(window.location.assign).toHaveBeenCalledWith(session.url);
+  } finally { vi.useRealTimers(); }
+});
+it('funnel: throwing or rejecting callbacks never block billing', async () => {
+  signedIn('free');
+  await render({ onFunnelEvent: stage => { if (stage === 'checkout_redirect') return Promise.reject(new Error('analytics down')); throw new Error('analytics down'); } });
+  await click('Choose Plus');
+  expect(window.location.assign).toHaveBeenCalledWith(session.url);
+});
+it('funnel: an unsafe billing URL reports checkout_failed and billing_error without the error text', async () => {
+  signedIn('free'); session = { url: 'https://evil.example/pay' }; const funnel = vi.fn();
+  await render({ onFunnelEvent: funnel }); await click('Choose Plus');
+  expect(window.location.assign).not.toHaveBeenCalled();
+  expect(stages(funnel)).toEqual(['pricing_ready', 'plan_selected', 'checkout_requested', 'checkout_failed', 'billing_error']);
+  expect(funnel).toHaveBeenCalledWith('checkout_failed', {});
+  expect(funnel).toHaveBeenCalledWith('billing_error', {});
+});
+it('funnel: portal and downgrade actions are not reported as checkout', async () => {
+  signedIn('plus'); session = { url: 'https://billing.stripe.com/p/session/test' }; const funnel = vi.fn();
+  await render({ onFunnelEvent: funnel }); await click('Manage billing');
+  expect(stages(funnel)).toEqual(['pricing_ready']);
 });
 
 function timeZone(zone: string) {
