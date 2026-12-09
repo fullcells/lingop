@@ -1168,3 +1168,35 @@ describe("createLingoDataClient", () => {
     });
   });
 });
+
+describe("transient text limits", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
+
+  it("rejects over-limit transient translations and annotations without a request", async () => {
+    const fetchImpl = vi.fn();
+    vi.stubGlobal("fetch", fetchImpl);
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const client = createLingoDataClient({ useStagingBackend: true });
+
+    await expect(client.createTransientTranslation({
+      sourceLang: "en",
+      sourceText: Array.from({ length: 101 }, () => "word").join(" "),
+      targetLang: "fr",
+    })).resolves.toBeNull();
+    await expect(client.createTransientAnnotation({
+      lang: "en",
+      text: Array.from({ length: 251 }, () => "word").join("\n"),
+    })).resolves.toBeNull();
+    // A run without spaces counts as one word; the character backstop applies.
+    await expect(client.createTransientTranslation({
+      sourceLang: "en",
+      sourceText: "x".repeat(2001),
+      targetLang: "fr",
+    })).resolves.toBeNull();
+
+    expect(fetchImpl).not.toHaveBeenCalled();
+  });
+});

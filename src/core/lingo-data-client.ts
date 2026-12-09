@@ -23,6 +23,7 @@ import utilsFetchLocalization, {
   type TranslationCacheRef,
 } from "./translation/fetch-localization.js";
 import { callTranslateCreateLimitedAnon } from "./translation/api-client.js";
+import { checkTransientTextLength } from "./language/transient-text-limits.js";
 import {
   callTranslateOralToSignedLimitedAnon,
   callTranslateSignedToOralLimitedAnon,
@@ -175,7 +176,11 @@ export type LingoDataClient = {
     /** Fetch again on the next call after a null or failed result, instead of caching it. */
     retryAfterFailure?: boolean;
   }): Promise<Localization | null>;
-  /** Creates and session-caches a localization that has no persistent content reference. */
+  /**
+   * Creates and session-caches a localization that has no persistent content
+   * reference. Resolves null when `sourceText` exceeds
+   * `TRANSIENT_TEXT_LIMITS.input`; callers should check it first.
+   */
   createTransientTranslation(input: {
     sourceLang: string;
     sourceText: string;
@@ -211,7 +216,10 @@ export type LingoDataClient = {
   annotationsByLangNTextCache: AnnotationCacheRef;
   /** Reads or generates annotation data for a localization. */
   fetchAnnotation(input: { localization: Localization }): Promise<AnnotatedText | null>;
-  /** Creates and session-caches an annotation that has no persistent content reference. */
+  /**
+   * Creates and session-caches an annotation that has no persistent content
+   * reference. Resolves null when `text` exceeds `TRANSIENT_TEXT_LIMITS.annotation`.
+   */
   createTransientAnnotation(input: {
     lang: string;
     text: string;
@@ -737,6 +745,18 @@ export function createManagedLingoDataClient({
       );
       return Promise.resolve(null);
     }
+    const lengthCheck = checkTransientTextLength({
+      lang: normalizedSourceLang,
+      text: sourceText,
+      kind: "input",
+    });
+    if (!lengthCheck.ok) {
+      console.error(
+        `createTransientTranslation text exceeds the input limit (${lengthCheck.exceeded}).`,
+        lengthCheck,
+      );
+      return Promise.resolve(null);
+    }
 
     const requestKey = JSON.stringify([
       normalizedSourceLang,
@@ -1095,6 +1115,18 @@ export function createManagedLingoDataClient({
     const normalizedLang = lang.trim().toLowerCase();
     if (!normalizedLang || !text.trim()) {
       console.error("createTransientAnnotation requires a language and non-empty text.");
+      return Promise.resolve(null);
+    }
+    const lengthCheck = checkTransientTextLength({
+      lang: normalizedLang,
+      text,
+      kind: "annotation",
+    });
+    if (!lengthCheck.ok) {
+      console.error(
+        `createTransientAnnotation text exceeds the annotation limit (${lengthCheck.exceeded}).`,
+        lengthCheck,
+      );
       return Promise.resolve(null);
     }
 

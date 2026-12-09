@@ -397,7 +397,11 @@ export function BiTextView({
           <div className="lingop-l10n-a8n-element__gui-text">{guiLangText}</div>
         )}
         <div className="lingop-l10n-a8n-element__focus-text">
-          {!focusA8n && focusLangText}
+          {!focusA8n && (
+            <span className="lingop-l10n-a8n-element__focus-plain-text">
+              {focusLangText}
+            </span>
+          )}
           {(loadingFocusA8n || preparedFocusA8n === null) && (
             <span
               className="lingop-l10n-a8n-element__spinner"

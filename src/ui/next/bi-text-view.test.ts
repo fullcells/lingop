@@ -9,7 +9,7 @@ const source = readFileSync(
 
 describe("BiTextView loading state", () => {
   it("keeps ready focus-language text visible while annotations load", () => {
-    expect(source).toContain("{!focusA8n && focusLangText}");
+    expect(source).toMatch(/\{!focusA8n && \(\s*<span className="lingop-l10n-a8n-element__focus-plain-text">\s*\{focusLangText\}/);
     expect(source).not.toContain(
       "!focusA8n && !loadingFocusA8n && preparedFocusA8n !== null",
     );

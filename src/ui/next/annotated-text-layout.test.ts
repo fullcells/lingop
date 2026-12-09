@@ -169,3 +169,32 @@ describe("AnnotatedTextView word spaces", () => {
     expect(html).not.toContain("column-gap:");
   });
 });
+
+describe("AnnotatedTextView line breaks", () => {
+  const multiline: AnnotatedText = {
+    lang: "en",
+    lang_text: "Hi.\n\nBye",
+    tokens: [
+      { text: "Hi", isWord: 1, gloss: null },
+      { text: ".", isWord: 0, gloss: null },
+      { text: "\n\n", isWord: 0, gloss: null },
+      { text: "Bye", isWord: 1, gloss: null },
+    ],
+    containsGloss: false,
+    containsPhonetics: false,
+    ref: null,
+    owner_id: null,
+  };
+
+  it("renders newline tokens as full-width breaks rather than token content", () => {
+    const html = renderToStaticMarkup(createElement(AnnotatedTextView, {
+      annotatedText: multiline,
+      showGlossEmoji: "NEVER",
+    }));
+
+    expect(html.match(/class="token-line-break"/g)).toHaveLength(2);
+    expect(html).toContain("flex-basis:100%;height:0.5em");
+    expect(html.match(/class="token-group"/g)).toHaveLength(2);
+    expect(html).not.toMatch(/class="main-text"[^>]*>\s*\n/);
+  });
+});

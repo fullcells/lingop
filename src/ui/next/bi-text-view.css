@@ -26,6 +26,13 @@
   background: #f9fafb;
   color: #4b5563;
   font-size: 0.875rem;
+  /* Keep the line breaks of multiline translations. */
+  white-space: pre-line;
+}
+
+/* Unannotated focus text shown while its annotation loads or if it fails. */
+.lingop-l10n-a8n-element__focus-plain-text {
+  white-space: pre-line;
 }
 
 .lingop-l10n-a8n-element__main[data-source-content-is-gui-lang="false"]

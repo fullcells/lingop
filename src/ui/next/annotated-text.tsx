@@ -14,7 +14,7 @@ import {
 } from "react";
 
 import {
-  groupAnnotatedTokensToPreventWidows,
+  layoutAnnotatedTokensWithLineBreaks,
   phoneticPartToSpelling,
 } from "../annotated-text-utils.js";
 export { groupAnnotatedTokensToPreventWidows } from "../annotated-text-utils.js";
@@ -1250,8 +1250,10 @@ function LoadedAnnotatedTextViewComponent({
     () => linearizeTemplaticAText(annotatedText),
     [annotatedText],
   );
-  const tokenGroups = useMemo(
-    () => groupAnnotatedTokensToPreventWidows(linearizedAText.tokens),
+  // Widow-safe token groups, with a full-width break wherever the text has a
+  // line break (the flex row would otherwise ignore newline tokens).
+  const tokenLayoutItems = useMemo(
+    () => layoutAnnotatedTokensWithLineBreaks(linearizedAText.tokens),
     [linearizedAText.tokens],
   );
   const exportHTMLElementRef = useRef<HTMLDivElement>(null);
@@ -1706,9 +1708,19 @@ function LoadedAnnotatedTextViewComponent({
       >
         <div className="tokens" style={{ display: "contents" }}>
           {/* Group tokens to prevent widows such as standalone punctuation. */}
-          {tokenGroups.map((tokenGroup, groupIndex) => (
+          {tokenLayoutItems.map((layoutItem) => layoutItem.kind === "lineBreak" ? (
             <div
-              key={`${groupIndex}-${tokenGroup[0]?.index ?? 0}`}
+              key={layoutItem.key}
+              className="token-line-break"
+              aria-hidden="true"
+              style={{
+                flexBasis: "100%",
+                height: layoutItem.isBlankLine ? "0.5em" : 0,
+              }}
+            />
+          ) : (
+            <div
+              key={layoutItem.key}
               className="token-group"
               style={{
                 display: "inline-flex",
@@ -1720,7 +1732,7 @@ function LoadedAnnotatedTextViewComponent({
                 alignItems: "stretch",
               }}
             >
-              {tokenGroup.map(({ token: unstrippedToken, index }) => {
+              {layoutItem.tokens.map(({ token: unstrippedToken, index }) => {
                 const token = stripDisambiguatorFromToken(unstrippedToken);
                 const tokenEnglishGloss = getTokenEnglishGloss(
                   token,
