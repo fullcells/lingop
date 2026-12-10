@@ -23,3 +23,12 @@ it("renders prepared emoji and known misses immediately, leaving only missing en
   expect(complete).not.toContain('aria-label="Loading emoji"');
   expect(render({ umbrella: "🌂" }).match(/aria-label="Loading emoji"/g)).toHaveLength(1);
 });
+
+it.each([false, true])("rotates only the compass in a prepared gloss (monochrome: %s)", (monochrome) => {
+  const markup = renderToStaticMarkup(
+    <AnnotatedTextView annotatedText={annotation} showGlossEmoji="ALWAYS" isEmojiBlackWhite={monochrome}
+      enableWordStreaks={false} preparedGlossEmojis={{ umbrella: "📍🧭\uFE0F⬆️", red: null }} />,
+  );
+  expect(markup).toMatch(/transform:rotate\(-45deg\)">🧭\uFE0F?<\/span>/u);
+  expect(markup.match(/rotate\(-45deg\)/g)).toHaveLength(1);
+});

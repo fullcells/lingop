@@ -1076,7 +1076,12 @@ function TokenGlossView({
                           ? " to-flip-for-noto"
                           : ""
                     }`}
-                    style={{ display: "inline-block" }}
+                    style={{
+                      display: "inline-block",
+                      transform: /^🧭[\uFE0E\uFE0F]?$/u.test(grapheme)
+                        ? "rotate(-45deg)"
+                        : undefined,
+                    }}
                   >
                     {grapheme}
                   </span>
