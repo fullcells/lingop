@@ -14,6 +14,7 @@ describe("AnnotatedTextView fonts", () => {
     const fontFiles = [
       "LS_Jyutping.ttf",
       "NotoEmoji-Regular.ttf",
+      "NotoSansSymbols2-HeavyBarb.ttf",
       "linja_laso_regular.otf",
     ];
 

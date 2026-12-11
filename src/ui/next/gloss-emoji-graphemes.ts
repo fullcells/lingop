@@ -1,3 +1,21 @@
+const heavyBarbArrows = new Map([
+  ["⬅️", "🡸"], ["⬆️", "🡹"], ["➡️", "🡺"], ["⬇️", "🡻"],
+  ["↖️", "🡼"], ["↗️", "🡽"], ["↘️", "🡾"], ["↙️", "🡿"],
+]);
+
+/** Convert standalone emoji arrows before monochrome rendering removes selectors. */
+export function replaceGlossEmojiArrows(emoji: string): string {
+  // A joined arrow belongs to its containing emoji, such as 🚶‍➡️.
+  return emoji.replace(
+    /(\u200D)?([⬅⬆➡⬇↖↗↘↙]\uFE0F)(?![\u200D\p{Grapheme_Extend}])/gu,
+    (match, joiner, arrow) => joiner ? match : heavyBarbArrows.get(arrow) ?? match,
+  );
+}
+
+export function isHeavyBarbArrow(grapheme: string): boolean {
+  return /^[🡸-🡿]$/u.test(grapheme);
+}
+
 /** Keep plain number runs together while preserving actual emoji graphemes. */
 export function segmentGlossEmoji(emoji: string): string[] {
   const graphemes =

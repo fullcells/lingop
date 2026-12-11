@@ -1,6 +1,18 @@
 import { describe, expect, it } from "vitest";
 
-import { segmentGlossEmoji } from "./gloss-emoji-graphemes.js";
+import { replaceGlossEmojiArrows, segmentGlossEmoji } from "./gloss-emoji-graphemes.js";
+
+describe("replaceGlossEmojiArrows", () => {
+  it("uses the matching heavy-barb glyph for each of the eight emoji arrows", () => {
+    expect(replaceGlossEmojiArrows("⬅️⬆️➡️⬇️ ↖️↗️↘️↙️")).toBe("🡸🡹🡺🡻 🡼🡽🡾🡿");
+  });
+
+  it("preserves text arrows, spaces, and arrows that belong to another grapheme", () => {
+    const unchanged = "←↑→↓ ⬅︎⬆➡⬇ ↖↗↘↙  🚶‍➡️ 🧑‍🦯‍➡️ ⬆️\u20E3";
+    expect(replaceGlossEmojiArrows(unchanged)).toBe(unchanged);
+    expect(replaceGlossEmojiArrows("🚶‍➡️➡️")).toBe("🚶‍➡️🡺");
+  });
+});
 
 describe("segmentGlossEmoji", () => {
   it("keeps plain number runs together without absorbing neighboring emoji", () => {

@@ -24,6 +24,18 @@ it("renders prepared emoji and known misses immediately, leaving only missing en
   expect(render({ umbrella: "🌂" }).match(/aria-label="Loading emoji"/g)).toHaveLength(1);
 });
 
+it.each([false, true])("renders heavy-barb emoji arrows in the gloss (monochrome: %s)", (monochrome) => {
+  const markup = renderToStaticMarkup(
+    <AnnotatedTextView annotatedText={annotation} showGlossEmoji="ALWAYS" isEmojiBlackWhite={monochrome}
+      enableWordStreaks={false} preparedGlossEmojis={{ umbrella: "→⬆️↗️", red: "🚶‍➡️" }} />,
+  );
+  expect(markup).toMatch(/class="grapheme"[^>]*>→<\/span>/u);
+  expect(markup).toMatch(/class="grapheme heavy-barb-arrow"[^>]*>🡹<\/span>/u);
+  expect(markup).toMatch(/class="grapheme heavy-barb-arrow"[^>]*>🡽<\/span>/u);
+  expect(markup).toMatch(/🚶‍➡\uFE0F?/u);
+  expect(markup.match(/heavy-barb-arrow/g)).toHaveLength(2);
+});
+
 it.each([false, true])("rotates only the compass in a prepared gloss (monochrome: %s)", (monochrome) => {
   const markup = renderToStaticMarkup(
     <AnnotatedTextView annotatedText={annotation} showGlossEmoji="ALWAYS" isEmojiBlackWhite={monochrome}

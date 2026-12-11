@@ -20,7 +20,11 @@ import {
 export { groupAnnotatedTokensToPreventWidows } from "../annotated-text-utils.js";
 
 import { browserLikelyUsesNotoColorEmoji } from "./emoji-platform.js";
-import { segmentGlossEmoji } from "./gloss-emoji-graphemes.js";
+import {
+  isHeavyBarbArrow,
+  replaceGlossEmojiArrows,
+  segmentGlossEmoji,
+} from "./gloss-emoji-graphemes.js";
 
 import { linearizeTemplaticAText } from "../../core/annotation/converters.js";
 import type {
@@ -886,11 +890,11 @@ function TokenGlossView({
     : hasPreparedTipLangGloss
       ? preparedTipLangGloss ?? enGloss
       : matchingTipLangGloss ?? enGloss;
-  const generatedEmoji = resolvedEmoji ?? null;
+  const displayEmoji = resolvedEmoji ? replaceGlossEmojiArrows(resolvedEmoji) : null;
   const emoji =
-    generatedEmoji && isEmojiBlackWhite
-      ? convertEmojiTextToBlackWhiteCompatibleEmojiText(generatedEmoji)
-      : generatedEmoji;
+    displayEmoji && isEmojiBlackWhite
+      ? convertEmojiTextToBlackWhiteCompatibleEmojiText(displayEmoji)
+      : displayEmoji;
   const isWordUnfamiliar = (wordSubMorphemes ?? []).some(({ morpheme }) => {
     const morphemeStreak =
       userWordStreaks?.[lang]?.[morpheme.toUpperCase()] ?? 0;
@@ -1070,6 +1074,8 @@ function TokenGlossView({
                     className={`grapheme${
                       ["Ọ", "Ȯ"].includes(grapheme) ? " reset-font" : ""
                     }${isPlainNumber ? " text-number" : ""}${
+                      isHeavyBarbArrow(grapheme) ? " heavy-barb-arrow" : ""
+                    }${
                       flip === "YES"
                         ? " to-flip"
                         : flip === "IF_NOTO"

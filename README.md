@@ -1418,7 +1418,10 @@ textures, colors, and TTS function. This keeps game content and visual identity
 outside the shared renderer.
 
 The ATV stylesheet includes its LS Jyutping and Linja Laso font assets, so
-consumers do not need to copy OmniAccess's `/public/fonts` files.
+consumers do not need to copy OmniAccess's `/public/fonts` files. The web gloss
+renderer uses the bundled Noto Sans Symbols 2 subset for standalone directional
+arrows in emoji presentation. These render as the matching heavy-barb glyphs in
+both color and monochrome.
 
 Noto Sans JP comes from Google Fonts instead. Its single-file TTF is about 9 MB,
 and any Japanese text downloaded all of it. Google serves it in 124 small slices,

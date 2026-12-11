@@ -74,6 +74,14 @@ pinned GlyphWiki records (`scripts/fixtures/cantonese-stroke-order-kage.json`)
 lets the derivation be tested offline. Normal builds and consumer devices perform no KAGE conversion and
 make no network requests.
 
+## Noto Sans Symbols 2
+
+- Source: [Google Fonts, Noto Sans Symbols 2](https://github.com/google/fonts/tree/7b6724ac7ececc713e9ba93af309f7520c9a80a3/ofl/notosanssymbols2),
+  copyright 2022 The Noto Project Authors.
+- Use: the eight heavy-barb arrows in web emoji glosses. The bundled TTF was
+  subset with `hb-subset --unicodes=U+1F878-1F87F` from the upstream regular font.
+- License: SIL Open Font License 1.1. See `licenses/OFL-NotoSansSymbols2.txt`.
+
 ## Korean pronunciation boundary data
 
 The marked contexts in `src/core/language/korean-boundary-hints.ts` are adapted

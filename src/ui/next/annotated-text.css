@@ -10,6 +10,15 @@
    * approximately 24 MB Noto Color Emoji font documented below. */
 }
 
+@font-face {
+  font-family: "Lingop Heavy Barb Arrows";
+  font-style: normal;
+  font-weight: 400;
+  font-display: block;
+  src: url("./fonts/NotoSansSymbols2-HeavyBarb.ttf") format("truetype");
+  unicode-range: U+1F878-1F87F;
+}
+
 /* Noto Sans JP is no longer declared here: AnnotatedTextView loads Google Fonts'
  * sliced copy when it shows Japanese (see NOTO_SANS_JP_STYLESHEET_URL). For the
  * bundled 9 MB TTF instead (print, offline), import noto-sans-jp-local.css. */
@@ -221,6 +230,10 @@
 
 .annotated-text-view .gloss-emoji .grapheme.reset-font {
   font-family: "Noto Sans", system-ui, serif;
+}
+
+.annotated-text-view .gloss-emoji .grapheme.heavy-barb-arrow {
+  font-family: "Lingop Heavy Barb Arrows", "Noto Sans Symbols 2", sans-serif;
 }
 
 /* Plain numbers in emoji glosses need text glyphs and compact spacing. */
