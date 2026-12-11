@@ -61,6 +61,37 @@ describe("opt-in emoji provenance", () => {
     expect(lemma.matches[0]).toMatchObject({ input: "went", lookup: "GO", kind: "lemma" });
   });
 
+  it("prefers exact hyphenated rows, then joined rows, then spaced rows", async () => {
+    const hyphenated = { id: 20, en_gloss: "north-east", emoji: "🧭↗️" };
+    const joined = { id: 21, en_gloss: "northeast", emoji: "↗️" };
+    const spaced = { id: 22, en_gloss: "north east", emoji: "📍↗️" };
+
+    for (const [catalogue, winner, kind] of [
+      [[hyphenated, joined, spaced], hyphenated, "exact"],
+      [[spaced, joined], joined, "normalized"],
+      [[spaced], spaced, "normalized"],
+    ] as const) {
+      const traceRows = [...catalogue];
+      const result = await traceEmojiFromRows("north-east", traceRows);
+      expect(result.emoji).toBe(winner.emoji);
+      expect(result.matches).toMatchObject([{ lookup: winner.en_gloss, kind, row: { id: winner.id } }]);
+      expect(await generateEmojiFromRows("north-east", traceRows)).toBe(winner.emoji);
+    }
+
+    const phrase = await traceEmojiFromRows("cola north-east float", [...rows, spaced, joined]);
+    expect(phrase.matches.map(match => match.row.id)).toEqual([11, 21, 10]);
+    expect((await traceEmojiFromRows("north_east", [spaced, joined])).matches[0]?.row.id).toBe(22);
+  });
+
+  it("keeps numeric ranges on the existing spaced lookup path", async () => {
+    const rangeRows = [
+      { id: 20, en_gloss: "1234", emoji: "❌" },
+      { id: 21, en_gloss: "12 34", emoji: "✅" },
+    ];
+    const result = await traceEmojiFromRows("12-34", rangeRows);
+    expect(result.matches).toMatchObject([{ lookup: "12 34", row: { id: 21 } }]);
+  });
+
   it("reports only the winning phrase and suffix rows, omitting unused candidates", async () => {
     const exactPhrase = { id: 20, en_gloss: "COLA ICE CREAM FLOAT", emoji: "🍹" };
     expect((await traceEmojiFromRows("Cola ice cream float", [...rows, exactPhrase])).matches.map(match => match.row.id)).toEqual([20]);

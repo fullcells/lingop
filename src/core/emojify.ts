@@ -938,15 +938,21 @@ async function generateEmoji_standard2(
 ): Promise<string> {
   /**
    * - Progress through levels of splits: Nothing, then: space -> [:.+_;] -> '-' (hyphen last)
-   * - Always try exact match (raw + normalized-delims) at each level
+   * - Try the stored spelling, then join hyphenated words, then replace delimiters with spaces
    * - Before splitting spaces, consume the longest stored phrase at each position
    * - When a piece can’t split further: fall back to generateEmoji_fromWord
    */
 
-  // Exact-match (raw + "fancy delim" normalization)
   const exactRow = (s: string): EmojiRowMatch | undefined => {
-    const a = findCaseInsensitiveEmojiRowMatch(s, rows);
-    if (a) return { row: a, lookup: s, kind: "exact" };
+    const exact = findCaseInsensitiveEmojiRowMatch(s, rows);
+    if (exact) return { row: exact, lookup: s, kind: "exact" };
+
+    // An explicit hyphenated row wins. Only join hyphens between letters.
+    const joined = s.replace(/([\p{L}\p{M}])-(?=\p{L})/gu, "$1");
+    if (joined !== s) {
+      const joinedRow = getEmojiRowIndex(rows).get(normalizeEmojiGloss(joined));
+      if (joinedRow) return { row: joinedRow, lookup: joined, kind: "normalized" };
+    }
 
     const norm = s.replace(/[\-:.+_]+/g, " ");
     const b = findCaseInsensitiveEmojiRowMatch(norm, rows);
