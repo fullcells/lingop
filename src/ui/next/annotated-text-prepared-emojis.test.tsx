@@ -46,6 +46,20 @@ it.each([false, true])("renders the grammar marks in a text font (monochrome: %s
   expect(markup).toMatch(/class="grapheme"[^>]*>→<\/span>/u);
 });
 
+it.each([false, true])("keeps flip classes after grapheme and font selection (monochrome: %s)", (monochrome) => {
+  const markup = renderToStaticMarkup(
+    <AnnotatedTextView annotatedText={annotation} showGlossEmoji="ALWAYS" isEmojiBlackWhite={monochrome}
+      enableWordStreaks={false} preparedGlossEmojis={{ umbrella: "🏍️⛹️‍♂️️🤾🏽‍♀️", red: "📣📢✍️🚶‍➡️" }} />,
+  );
+  expect(markup).toContain(monochrome ? "gloss-emoji emoji-bw-font" : "gloss-emoji emoji-color-font");
+  expect(markup).toMatch(/class="grapheme to-flip"[^>]*>🏍\uFE0F?<\/span>/u);
+  expect(markup).toMatch(/class="grapheme to-flip"[^>]*>⛹\uFE0F?‍♂\uFE0F*<\/span>/u);
+  expect(markup).toMatch(/class="grapheme to-flip-for-noto"[^>]*>🤾🏽‍♀\uFE0F?<\/span>/u);
+  expect(markup.match(/class="grapheme to-flip-for-apple-or-noto-color"[^>]*>[📣📢]<\/span>/gu)).toHaveLength(2);
+  expect(markup).toMatch(/class="grapheme"[^>]*>✍\uFE0F?<\/span>/u);
+  expect(markup).toMatch(/class="grapheme"[^>]*>🚶‍➡\uFE0F?<\/span>/u);
+});
+
 it.each([false, true])("rotates only the compass in a prepared gloss (monochrome: %s)", (monochrome) => {
   const markup = renderToStaticMarkup(
     <AnnotatedTextView annotatedText={annotation} showGlossEmoji="ALWAYS" isEmojiBlackWhite={monochrome}

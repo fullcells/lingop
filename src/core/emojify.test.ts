@@ -470,4 +470,30 @@ describe("emojify", () => {
     expect(cleanEmojiForNoto("5️⃣")).toBe("5⃣");
     expect(shouldFlipEmoji("🚗")).toBe("YES");
   });
+
+  it("flips the added directional vehicles and animals", () => {
+    for (const glyph of ["🏎️", "🚂", "🚅", "🚢", "🚁", "🐖", "🐄", "🐑", "🐓"]) {
+      expect(shouldFlipEmoji(glyph), glyph).toBe("YES");
+    }
+  });
+
+  it("inherits the bare emoji rule for presentation, tone and gender variants", () => {
+    for (const glyph of ["🏍️", "🏍", "🕊️", "🕊", "⛹️", "⛹️‍♂️️", "⛹🏾‍♀️", "🚴‍♂️", "🏃🏻‍♀️", "🏊🏾‍♂️", "🐈‍⬛"]) {
+      expect(shouldFlipEmoji(glyph), glyph).toBe("YES");
+    }
+    for (const glyph of ["🤾‍♂️", "🤾🏽‍♀️", "🤰🏽"]) {
+      expect(shouldFlipEmoji(glyph), glyph).toBe("IF_NOTO");
+    }
+  });
+
+  it("keeps writing hands and explicit right-facing sequences as drawn", () => {
+    for (const glyph of ["✍️", "✍", "✍🏽", "🚶‍➡️", "🚶‍➡", "🏃🏾‍♀️‍➡️", "🧑‍🦯‍➡️", "🚆", "🚍", "🥾"]) {
+      expect(shouldFlipEmoji(glyph), glyph).toBe("NO");
+    }
+  });
+
+  it("flips both speaker glyphs only in Apple or Noto Color Emoji", () => {
+    expect(shouldFlipEmoji("📣")).toBe("IF_APPLE_OR_NOTO_COLOR");
+    expect(shouldFlipEmoji("📢")).toBe("IF_APPLE_OR_NOTO_COLOR");
+  });
 });

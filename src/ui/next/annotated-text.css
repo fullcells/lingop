@@ -218,13 +218,15 @@
   );
 }
 
-/* Direction fixes are per grapheme. BW explicitly uses Noto. For default color
- * fonts, the view supplies a cheap platform estimate after hydration (Android,
- * ChromeOS/Linux: likely Noto; Apple/Windows: not Noto). OEM/user fonts can differ;
- * colorEmojiFontIsNoto overrides the estimate without selecting a font. */
+/* Direction fixes are per grapheme. BW explicitly uses Noto monochrome. For default
+ * color fonts, the view estimates whether the platform uses Apple or Noto Color.
+ * Custom fonts can differ. colorEmojiFontIsNoto overrides the estimate without
+ * selecting a font. */
 .annotated-text-view .gloss-emoji .grapheme.to-flip,
 .annotated-text-view .emoji-bw-font .grapheme.to-flip-for-noto,
-.annotated-text-view-wrapper[data-color-emoji-is-noto="true"] .emoji-color-font .grapheme.to-flip-for-noto {
+.annotated-text-view-wrapper[data-color-emoji-is-noto="true"] .emoji-color-font .grapheme.to-flip-for-noto,
+.annotated-text-view-wrapper:is([data-color-emoji-is-apple="true"], [data-color-emoji-is-noto="true"])
+  .emoji-color-font .grapheme.to-flip-for-apple-or-noto-color {
   transform: scaleX(-1);
 }
 

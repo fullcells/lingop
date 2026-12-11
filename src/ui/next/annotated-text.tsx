@@ -19,7 +19,7 @@ import {
 } from "../annotated-text-utils.js";
 export { groupAnnotatedTokensToPreventWidows } from "../annotated-text-utils.js";
 
-import { browserLikelyUsesNotoColorEmoji } from "./emoji-platform.js";
+import { browserColorEmojiFont, type SystemColorEmojiFont } from "./emoji-platform.js";
 import {
   isHeavyBarbArrow,
   replaceGlossEmojiArrows,
@@ -1080,7 +1080,9 @@ function TokenGlossView({
                         ? " to-flip"
                         : flip === "IF_NOTO"
                           ? " to-flip-for-noto"
-                          : ""
+                          : flip === "IF_APPLE_OR_NOTO_COLOR"
+                            ? " to-flip-for-apple-or-noto-color"
+                            : ""
                     }`}
                     style={{
                       display: "inline-block",
@@ -1229,12 +1231,11 @@ function LoadedAnnotatedTextViewComponent({
   supabaseClient,
 }: LoadedAnnotatedTextViewProps, ref: ForwardedRef<AnnotatedTextViewHandle>): ReactNode {
   // Keep SSR and first hydration render identical; estimate once after mount.
-  const [platformUsesNoto, setPlatformUsesNoto] = useState(false);
+  const [systemColorEmojiFont, setSystemColorEmojiFont] = useState<SystemColorEmojiFont>("OTHER");
   useEffect(() => {
-    if (colorEmojiFontIsNoto === undefined) {
-      setPlatformUsesNoto(browserLikelyUsesNotoColorEmoji());
-    }
-  }, [colorEmojiFontIsNoto]);
+    setSystemColorEmojiFont(browserColorEmojiFont());
+  }, []);
+  const usesNotoColor = colorEmojiFontIsNoto ?? systemColorEmojiFont === "NOTO";
   const astyle = resolveAnnotatedTextStyle(astyleInput);
   const userLingoPrefsData = useOptionalUserLingoPrefsData();
   // Explicit per-instance inputs take precedence over shared user preferences.
@@ -1663,7 +1664,8 @@ function LoadedAnnotatedTextViewComponent({
   return (
     <div
       className="annotated-text-view-wrapper"
-      data-color-emoji-is-noto={colorEmojiFontIsNoto ?? platformUsesNoto}
+      data-color-emoji-is-noto={usesNotoColor}
+      data-color-emoji-is-apple={!usesNotoColor && systemColorEmojiFont === "APPLE"}
       data-emoji-loading={isLoadingEmojis ? "true" : "false"}
       dir={mainScript?.is_ltr === false ? "rtl" : undefined}
       data-actions-placement={actionsPlacement}
