@@ -72,7 +72,7 @@ export type EmojiDataRevision = {
 };
 
 export type EmojiDataCacheEntry = {
-  schemaVersion: 2;
+  schemaVersion: 2 | 3;
   rows: EmojiRow[];
   revision: EmojiDataRevision;
   checkedAt: number;
@@ -137,7 +137,7 @@ const no_emoji_words: { [study_lang: string]: string[] /*study_words*/ } = {
 
 const EMOJI_BATCH_SIZE = 1000;
 const EMOJI_RESULT_CACHE_SIZE = 2000;
-const EMOJI_CACHE_SCHEMA_VERSION = 2;
+const EMOJI_CACHE_SCHEMA_VERSION = 3;
 const EMOJI_CACHE_DB_NAME = "lingop-cache";
 const EMOJI_CACHE_STORE_NAME = "emoji-data";
 const DEFAULT_EMOJI_CACHE_KEY = "default";
@@ -277,6 +277,10 @@ async function initializeEmojiData({
   if (persistedEntry && isEmojiDataCacheEntry(persistedEntry)) {
     state.cacheEntry = persistedEntry;
     state.rows = persistedEntry.rows;
+    // The marker change edited existing rows, so the count and newest created_at stayed the same.
+    if (persistedEntry.schemaVersion !== EMOJI_CACHE_SCHEMA_VERSION) {
+      return refreshEmojiData({ cacheKey, state, storage, supabaseClient });
+    }
     scheduleEmojiDataRevalidation({
       cacheKey,
       state,
@@ -342,10 +346,8 @@ async function revalidateEmojiData({
   if (!cacheEntry) return;
 
   const revision = await fetchEmojiDataRevision(supabaseClient);
-  const needsFullRefresh = !areEmojiDataRevisionsEqual(
-    cacheEntry.revision,
-    revision,
-  );
+  const needsFullRefresh = cacheEntry.schemaVersion !== EMOJI_CACHE_SCHEMA_VERSION ||
+    !areEmojiDataRevisionsEqual(cacheEntry.revision, revision);
   if (needsFullRefresh) {
     await refreshEmojiData({
       cacheKey,
@@ -591,7 +593,7 @@ function isEmojiDataCacheEntry(value: unknown): value is EmojiDataCacheEntry {
     !!value &&
     typeof value === "object" &&
     "schemaVersion" in value &&
-    value.schemaVersion === EMOJI_CACHE_SCHEMA_VERSION &&
+    (value.schemaVersion === 2 || value.schemaVersion === EMOJI_CACHE_SCHEMA_VERSION) &&
     "rows" in value &&
     Array.isArray(value.rows) &&
     value.rows.every(isEmojiRow) &&
@@ -961,7 +963,7 @@ async function generateEmoji_standard2(
   };
 
   // We build "atoms" so we can do core-word logic after we know all leaf-words.
-  type Atom = { emoji?: string; word?: string; match?: EmojiRowMatch; input?: string };
+  type Atom = { emoji?: string; word?: string; match?: EmojiRowMatch; input?: string; isTo?: boolean };
 
   // Split order (spaces first, hyphen last)
   const splitters: RegExp[] = [/\s+/, /[.:+_;]+/, /-+/];
@@ -972,7 +974,11 @@ async function generateEmoji_standard2(
     if (!s) return [];
 
     const exactMatch = exactRow(s);
-    if (exactMatch?.row.emoji) return [{ emoji: exactMatch.row.emoji, ...(trace ? { match: exactMatch, input: s } : {}) }];
+    if (exactMatch?.row.emoji) return [{
+      emoji: exactMatch.row.emoji,
+      isTo: s.toLowerCase() === "to",
+      ...(trace ? { match: exactMatch, input: s } : {}),
+    }];
 
     for (const re of splitters) {
       if (!re.test(s)) continue; // Only try splitting if delimiter exists (avoids useless split to [s])
@@ -1047,11 +1053,13 @@ async function generateEmoji_standard2(
   );
   if (trace) atomMatches!.forEach(matches => matches.forEach(match => trace(...match)));
 
-  let output: string = prints.filter(Boolean).join(" ");
-  output = output.replaceAll("  ", " ");
-  output = output.replaceAll("» →", "→"); // Condense "to {verb}" e.g. "to ask"'s emoji should just show as "ask", since "ask" is a verb (i.e. emojifies as "→💬❓").
-
-  return output;
+  return prints.filter((emoji, index) => {
+    if (!emoji || !atoms[index]?.isTo) return Boolean(emoji);
+    const next = prints[index + 1];
+    // Only the gloss "to" is redundant before a verb marker. Older catalogues used » and →.
+    return !((emoji === "≻" && next?.startsWith("»")) ||
+      (emoji === "»" && next?.startsWith("→")));
+  }).join(" ").replaceAll("  ", " ");
 }
 
 // 3. `generateEmoji_fromWord` is run after splitting gloss by 'spaces'.

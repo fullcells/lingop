@@ -104,6 +104,22 @@ describe("emojify", () => {
     await expect(generateEmojiFromRows("dogs", rows)).resolves.toBe("🐕");
   });
 
+  it("condenses infinitive to while retaining the dative and directional cues", async () => {
+    const markerRows = [
+      { en_gloss: "to", emoji: "≻" }, { en_gloss: "ᴅᴀᴛ", emoji: "≻" },
+      { en_gloss: "ask", emoji: "»💬❓" }, { en_gloss: "station", emoji: "🚉" },
+      { en_gloss: "partway", emoji: "→📍→" }, { en_gloss: "to board", emoji: "»↗𓊍🚍" },
+    ];
+    await expect(generateEmojiFromRows("to ask", markerRows)).resolves.toBe("»💬❓");
+    await expect(generateEmojiFromRows("to board", markerRows)).resolves.toBe("»↗𓊍🚍");
+    await expect(generateEmojiFromRows("to station", markerRows)).resolves.toBe("≻ 🚉");
+    await expect(generateEmojiFromRows("ᴅᴀᴛ ask", markerRows)).resolves.toBe("≻ »💬❓");
+    await expect(generateEmojiFromRows("to partway", markerRows)).resolves.toBe("≻ →📍→");
+    await expect(generateEmojiFromRows("to ask", [
+      { en_gloss: "to", emoji: "»" }, { en_gloss: "ask", emoji: "→💬❓" },
+    ])).resolves.toBe("→💬❓");
+  });
+
   it("handles slash groups and explicitations", async () => {
     await expect(generateEmojiFromRows("old [male] / running", rows)).resolves.toBe(
       "👴 [♂] / 🏃…",
@@ -287,7 +303,7 @@ describe("emojify", () => {
     const storage = makeMemoryStorage();
     const cacheKey = "created-at-refresh-test";
     await storage.set(cacheKey, {
-      schemaVersion: 2,
+      schemaVersion: 3,
       rows: [{ emoji: "🧥", en_gloss: "COAT" }],
       revision: {
         count: 1,
@@ -320,6 +336,23 @@ describe("emojify", () => {
     });
 
     expect(latest.select).toHaveBeenCalledTimes(2);
+  });
+
+  it("reloads the pre-marker catalogue even when its row count and newest timestamp did not change", async () => {
+    const storage = makeMemoryStorage();
+    const cacheKey = "marker-catalogue-refresh";
+    await storage.set(cacheKey, {
+      schemaVersion: 2,
+      rows: [{ emoji: "→💬❓", en_gloss: "ASK" }],
+      revision: { count: 1, newestCreatedAt: "2026-09-18T00:00:00.000Z" },
+      checkedAt: Date.now(),
+      refreshedAt: Date.now(),
+    });
+    const updated = [{ emoji: "»💬❓", en_gloss: "ASK" }];
+    const { supabaseClient } = makeSupabaseClient(updated);
+
+    await expect(preloadEmojiData({ cacheKey, storage, supabaseClient })).resolves.toEqual(updated);
+    await expect(storage.get(cacheKey)).resolves.toMatchObject({ schemaVersion: 3, rows: updated });
   });
 
   it("loads emoji batches concurrently", async () => {

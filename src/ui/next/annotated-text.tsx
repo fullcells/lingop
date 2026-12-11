@@ -1072,7 +1072,7 @@ function TokenGlossView({
                   <span
                     key={`${index}-${grapheme}`}
                     className={`grapheme${
-                      ["Ọ", "Ȯ"].includes(grapheme) ? " reset-font" : ""
+                      ["Ọ", "Ȯ", "»", "≻"].includes(grapheme) ? " reset-font" : ""
                     }${isPlainNumber ? " text-number" : ""}${
                       isHeavyBarbArrow(grapheme) ? " heavy-barb-arrow" : ""
                     }${

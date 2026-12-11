@@ -36,6 +36,16 @@ it.each([false, true])("renders heavy-barb emoji arrows in the gloss (monochrome
   expect(markup.match(/heavy-barb-arrow/g)).toHaveLength(2);
 });
 
+it.each([false, true])("renders the grammar marks in a text font (monochrome: %s)", (monochrome) => {
+  const markup = renderToStaticMarkup(
+    <AnnotatedTextView annotatedText={annotation} showGlossEmoji="ALWAYS" isEmojiBlackWhite={monochrome}
+      enableWordStreaks={false} preparedGlossEmojis={{ umbrella: "»💬→≻", red: "≻" }} />,
+  );
+  expect(markup).toMatch(/class="grapheme reset-font"[^>]*>»<\/span>/u);
+  expect(markup.match(/class="grapheme reset-font"[^>]*>≻<\/span>/gu)).toHaveLength(2);
+  expect(markup).toMatch(/class="grapheme"[^>]*>→<\/span>/u);
+});
+
 it.each([false, true])("rotates only the compass in a prepared gloss (monochrome: %s)", (monochrome) => {
   const markup = renderToStaticMarkup(
     <AnnotatedTextView annotatedText={annotation} showGlossEmoji="ALWAYS" isEmojiBlackWhite={monochrome}
