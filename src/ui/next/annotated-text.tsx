@@ -1331,10 +1331,6 @@ function LoadedAnnotatedTextViewComponent({
     spellingSystem !== undefined || linearizedAText.lang.toLowerCase() === "ja"
       ? formattedSpelling : undefined
   );
-  const getSpelling = useCallback(() => formattedSpelling?.text ?? null, [formattedSpelling]);
-  const requestHTMLTableExport = useCallback(async () =>
-    getAnnotatedTextHTMLTableExport(linearizedAText, formattedSpelling ?? await getAnnotatedSpelling(linearizedAText, spellingSystem ?? null, englishReading)),
-    [linearizedAText, formattedSpelling, spellingSystem, englishReading]);
 
   const getResolvableActiveSpeechVoice = useCallback(async () => {
     const voice = await speechSynthTTS.getActiveVoiceForLang(
@@ -1492,7 +1488,28 @@ function LoadedAnnotatedTextViewComponent({
     preparedGlossEmojis, preparedTipLangGlosses, resolveGlossEmojiImage, userWordStreaks,
   ]);
   useLayoutEffect(readiness.mount, [readiness]);
+  // A caller can hold the handle across await view.whenReady(). Read the
+  // committed conversion for that revision, never a later word or guide.
+  const committed = useRef<{
+    revision: typeof readiness;
+    spelling: AnnotatedSpelling | undefined;
+  } | null>(null);
+  useLayoutEffect(() => {
+    committed.current = { revision: readiness, spelling: formattedSpelling };
+    return () => { committed.current = null; };
+  }, [readiness, formattedSpelling]);
+
   useImperativeHandle(ref, () => {
+    const currentSpelling = () => committed.current?.revision === readiness
+      ? committed.current.spelling : undefined;
+    const getSpelling = () => currentSpelling()?.text ?? null;
+    async function requestHTMLTableExport() {
+      readiness.assertCurrent();
+      const spelling = currentSpelling() ??
+        await getAnnotatedSpelling(linearizedAText, spellingSystem ?? null, englishReading);
+      readiness.assertCurrent();
+      return getAnnotatedTextHTMLTableExport(linearizedAText, spelling);
+    }
     const whenReady = () => readiness.wait(exportHTMLElementRef.current);
     async function requestImageData(scale?: number) {
       await whenReady();
@@ -1514,7 +1531,8 @@ function LoadedAnnotatedTextViewComponent({
       triggerSpeechSynthesis,
       getSpelling,
     };
-  }, [readiness, getSpelling, requestHTMLTableExport, triggerSpeechSynthesis]);
+    // Refresh callback refs (including BiTextView) when conversion completes.
+  }, [readiness, formattedSpelling, linearizedAText, spellingSystem, englishReading, triggerSpeechSynthesis]);
 
   // DISPLAY: CORE WORD STATUSES
   useEffect(() => {
@@ -1618,7 +1636,7 @@ function LoadedAnnotatedTextViewComponent({
         data-annotation-pending={(spellingPending ||
           (resolvedShouldFadeNonCoreWords && !tokensCoreWordOrUnknownStatus)) || undefined}
         lang={linearizedAText.lang}
-        aria-label={linearizedAText.lang_text}
+        aria-label={resolvedShowMainText ? linearizedAText.lang_text : undefined}
         style={{
           display: inline ? "inline" : "flex",
           flex: 1,

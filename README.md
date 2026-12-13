@@ -1598,7 +1598,9 @@ after the new render commits. Catch image failures and the 15-second timeout
 before saving or printing. Later container resizes remain the host's responsibility.
 
 Both image methods already await readiness and load `html2canvas` on demand.
-Reading `getSpelling()` is synchronous and may return null during conversion.
+Reading `getSpelling()` is synchronous. A handle retained across `await view.whenReady()`
+returns the committed spelling for that guide. The result can be null during
+conversion, when no spelling is available, or after the view has been replaced.
 
 ```tsx
 import { useRef } from "react";

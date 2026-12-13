@@ -24,6 +24,28 @@ describe('Japanese contextual renderer',()=>{
   expect(rows(renderToStaticMarkup(<AnnotatedTextView {...props} preparedSpelling={preparedSpelling} showMainText={false}/>)).join('')).toBe('かっぱまき');
   expect(preparedSpelling.text).toBe('かっぱまき');
  });
+ it('keeps a handle taken before conversion in sync with its own committed guide',async()=>{
+  (globalThis as any).IS_REACT_ACT_ENVIRONMENT=true;
+  const handles: AnnotatedTextViewHandle[]=[];
+  const receive=(handle:AnnotatedTextViewHandle|null)=>{if(handle)handles.push(handle)};
+  let tree: ReturnType<typeof create>;
+  await act(async()=>{tree=create(<AnnotatedTextView {...props} ref={receive} spellingSystem={S.JA_ROMAJI}/>);});
+  const first=handles[0];
+  expect(first.getSpelling()).toBe('kappamaki');
+  expect(await first.requestHTMLTableExport()).toContain('<td>ka</td><td>p</td>');
+  const next=handles.length;
+  await act(async()=>{tree.update(<AnnotatedTextView {...props} ref={receive} spellingSystem={S.JA_KATAKANA}/>);});
+  expect(first.getSpelling()).toBeNull();
+  expect(handles[next].getSpelling()).toBe('カッパマキ');
+  await act(async()=>tree.unmount());
+  expect(handles[next].getSpelling()).toBeNull();
+ });
+ it('keeps the hidden answer out of the accessible label',async()=>{
+  const preparedSpelling=await getAnnotatedSpelling(annotation,S.JA_ROMAJI);
+  const html=renderToStaticMarkup(<AnnotatedTextView {...props} preparedSpelling={preparedSpelling} showMainText={false}/>);
+  expect(html).not.toContain('aria-label="かっぱ巻き"');
+  expect(rows(html).join('')).toBe('kappamaki');
+ });
  it('uses contextual formatting for live selection and keeps exports synchronized',async()=>{
   (globalThis as any).IS_REACT_ACT_ENVIRONMENT=true;
   const ref=createRef<AnnotatedTextViewHandle>();
