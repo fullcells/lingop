@@ -105,21 +105,25 @@ export class PhaserAnnotatedText extends Phaser.GameObjects.Container {
     const { linearizedAText } = prepareDisplayText(this.annotatedText);
     const spelling = matchingSpelling(linearizedAText, this.preparedSpelling, this.preparedSpelling?.spellingSystem ?? null);
     const columnFor = (part: RubyPart) => {
+      // Phaser initialises the frame source when constructing Text. Changing
+      // only its style resolution later can double the painted canvas bounds.
       const main = this.scene.add.text(0, 0, part.main, {
+        resolution: style.resolution,
         fontFamily: style.fontFamily,
         fontSize: `${style.mainFontSize}px`,
         fontStyle: style.fontStyle,
         color: style.mainColor,
         padding: { x: 0, y: 0 },
-      }).setOrigin(0.5).setResolution(style.resolution);
+      }).setOrigin(0.5);
       const spelling = part.spelling
         ? this.scene.add.text(0, 0, part.spelling, {
+          resolution: style.resolution,
           fontFamily: style.fontFamily,
           fontSize: `${style.spellingFontSize}px`,
           fontStyle: style.fontStyle,
           color: style.spellingColor,
           padding: { x: 0, y: 0 },
-        }).setOrigin(0.5).setResolution(style.resolution)
+        }).setOrigin(0.5)
         : null;
       return { ...part, main, spelling, width: Math.max(main.width, spelling?.width ?? 0) };
     };

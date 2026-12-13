@@ -19,11 +19,11 @@ describe("Phaser annotated text", () => {
     const labels: { text: string; y: number }[] = [];
     const scene = { add: {
       existing() {},
-      text(_x: number, _y: number, text: string) {
+      text(_x: number, _y: number, text: string, config: { resolution: number }) {
+        expect(config.resolution).toBe(2);
         return {
           width: 10,
           setOrigin() { return this; },
-          setResolution() { return this; },
           setPosition(_x: number, y: number) { labels.push({ text, y }); },
         };
       },
@@ -34,7 +34,7 @@ describe("Phaser annotated text", () => {
         { text: "パン屋", isWord: 1, phoneticToken: [["パン"], ["屋", "や"]] }, { text: "。", isWord: 0 }],
     };
     const prepared = getJapaneseAnnotatedSpelling(annotatedText.tokens, SpellingSystem.JA_ROMAJI);
-    new PhaserAnnotatedText(scene as never, 0, 0, annotatedText, { maxWidth: 22 }, prepared);
+    new PhaserAnnotatedText(scene as never, 0, 0, annotatedText, { maxWidth: 22, resolution: 2 }, prepared);
     expect(labels.map(l => l.text)).toEqual(["スーパー", "suupaa", "パン", "pan'", "屋", "ya", "。"]);
     expect(labels[0]!.y).toBeLessThan(labels[2]!.y);
     expect(labels[2]!.y).toBe(labels[6]!.y);
