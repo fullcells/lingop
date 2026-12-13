@@ -1,6 +1,6 @@
 {
   "name": "lingop",
-  "version": "0.8.2",
+  "version": "0.8.3",
   "description": "Shared TypeScript code for Lingo web and native apps.",
   "type": "module",
   "exports": {
@@ -124,6 +124,7 @@
       "types": "./dist/ui/phaser/index.d.ts",
       "default": "./dist/ui/phaser/index.js"
     },
+    "./ui/gloss-emoji.css": "./src/ui/next/gloss-emoji.css",
     "./ui/next/annotated-text.css": "./src/ui/next/annotated-text.css",
     "./ui/next/noto-sans-jp-local.css": "./src/ui/next/noto-sans-jp-local.css",
     "./ui/next/camp-lingo-auth-form.css": "./src/ui/next/camp-lingo-auth-form.css",
@@ -176,6 +177,7 @@
     "dist",
     "licenses",
     "THIRD_PARTY_NOTICES.md",
+    "src/ui/next/gloss-emoji.css",
     "src/ui/next/annotated-text.css",
     "src/ui/next/noto-sans-jp-local.css",
     "src/ui/next/fonts",

@@ -28,3 +28,4 @@ export * as speechSynthTTS from "./speech-synth-tts.js";
 export * from "./bilingual-word-list-title.js";
 export * from "./word-lists-selector-v3.js";
 export * from "./word-list-view-v3.js";
+export { GlossEmoji, type GlossEmojiProps } from "./gloss-emoji.js";

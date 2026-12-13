@@ -1,3 +1,4 @@
+import { renderGlossEmojiHTML, type GlossEmojiOptions } from "../gloss-emoji.js";
 import type { AnnotatedSpelling } from "../../core/language/annotation-spelling.js";
 import type { AnnotatedText, AnnotatedToken, ATokenSubMorphemes } from "../../core/annotation/types.js";
 import type { EnglishReading } from "../../core/language/english/accents.js";
@@ -46,6 +47,7 @@ export type AnnotatedTextHTMLOptions = {
   showGlossEmoji?: TripleDisplayState;
   showTokenGlossPrefix_TO__?: boolean;
   isTokenHinted?: (context: TokenContext) => boolean;
+  glossEmojiOptions?: GlossEmojiOptions;
   getTokenEmoji?: (context: TokenContext) => string | null | undefined;
   astyle?: AnnotatedTextHTMLStyle;
   /** Omit the outer language span when embedding in a host with its own typography. */
@@ -112,7 +114,7 @@ function render(options: AnnotatedTextHTMLOptions, model: ReturnType<typeof prep
     const emoji = showEmoji ? options.getTokenEmoji?.(context) : null;
     const label = gloss && (isVisible(showGlossText, hinted) || (showEmoji && !emoji))
       ? '<small lang="en" dir="ltr"' + style(font(a.glossTextSize, a.glossTextColor)) + ">" + escapeText(gloss) + "</small>" : "";
-    const icon = emoji ? "<span" + style(font(a.glossEmojiSize, a.glossEmojiColor)) + ">" + escapeText(emoji) + "</span>" : "";
+    const icon = emoji ? "<span" + style(font(a.glossEmojiSize, a.glossEmojiColor)) + ">" + renderGlossEmojiHTML(emoji, options.glossEmojiOptions) + "</span>" : "";
     if (icon || label) {
       const rows = a.glossTextAboveEmoji ? label + icon : icon + label;
       html = '<span class="' + attribute(glossClassName) + '" style="display:inline-flex;align-items:center;flex-direction:' + flow + '">' +

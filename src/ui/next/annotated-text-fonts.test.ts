@@ -7,10 +7,12 @@ const uiDirectory = fileURLToPath(new URL(".", import.meta.url));
 
 describe("AnnotatedTextView fonts", () => {
   it("ships every font referenced by the exported ATV stylesheet", async () => {
-    const stylesheet = await readFile(
+    const annotated = await readFile(
       `${uiDirectory}/annotated-text.css`,
       "utf8",
     );
+    expect(annotated).toContain('./gloss-emoji.css');
+    const stylesheet = annotated + await readFile(`${uiDirectory}/gloss-emoji.css`, "utf8");
     const fontFiles = [
       "LS_Jyutping.ttf",
       "NotoEmoji-Regular.ttf",
@@ -25,8 +27,8 @@ describe("AnnotatedTextView fonts", () => {
   });
 
   it("leaves Noto Sans JP to Google Fonts, with the bundled TTF as an opt-in stylesheet", async () => {
-    const stylesheet = await readFile(`${uiDirectory}/annotated-text.css`, "utf8");
-    expect(stylesheet).not.toContain("NotoSansJP-VariableFont_wght.ttf");
+    const annotated = await readFile(`${uiDirectory}/annotated-text.css`, "utf8");
+    expect(annotated).not.toContain("NotoSansJP-VariableFont_wght.ttf");
 
     const local = await readFile(`${uiDirectory}/noto-sans-jp-local.css`, "utf8");
     expect(local).toContain('font-family: "Noto Sans JP"');

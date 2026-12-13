@@ -1,0 +1,35 @@
+@font-face {
+  font-family: "Lingop Heavy Barb Arrows";
+  font-style: normal;
+  font-weight: 400;
+  font-display: block;
+  src: url("./fonts/NotoSansSymbols2-HeavyBarb.ttf") format("truetype");
+  unicode-range: U+1F878-1F87F;
+}
+
+/* Standalone hosts can supply local font stacks using the same variables as AnnotatedTextView. */
+.gloss-emoji-glyphs { white-space: nowrap; }
+.gloss-emoji-glyphs.emoji-bw-font {
+  font-family: var(--lingop-atv-bw-emoji-font-family, "Noto Emoji", sans-serif);
+}
+.gloss-emoji-glyphs.emoji-color-font {
+  font-family: var(--lingop-atv-color-emoji-font-family, inherit);
+}
+.gloss-emoji-glyphs .emoji-color-font {
+  font-family: var(--lingop-atv-color-emoji-font-family, "Apple Color Emoji", "Segoe UI Emoji", sans-serif);
+}
+:is(.annotated-text-view .gloss-emoji, .gloss-emoji-glyphs) .grapheme.reset-font {
+  font-family: "Noto Sans", system-ui, serif;
+}
+:is(.annotated-text-view .gloss-emoji, .gloss-emoji-glyphs) .grapheme.heavy-barb-arrow {
+  font-family: "Lingop Heavy Barb Arrows", "Noto Sans Symbols 2", sans-serif;
+}
+:is(.annotated-text-view .gloss-emoji, .gloss-emoji-glyphs) .grapheme.text-number {
+  font-family: Arial, sans-serif;
+  letter-spacing: -0.10em;
+}
+:is(.annotated-text-view .gloss-emoji, .gloss-emoji-glyphs) .grapheme.text-bracket {
+  font-family: "Noto Sans JP", sans-serif;
+  min-width: 1em;
+  text-align: center;
+}

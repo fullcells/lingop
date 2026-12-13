@@ -27,6 +27,14 @@ try {
   assertPaths(pkg.exports);
   assertPaths(pkg.bin);
   console.log(npm(["run", "update:lingop", "--", "--help"]));
+  execFileSync(process.execPath, ["--input-type=module", "-e", `
+    import assert from "node:assert/strict";
+    import { prepareGlossEmoji, renderGlossEmojiHTML } from "lingop/ui";
+    import { GlossEmoji } from "lingop/ui/next";
+    assert.equal(typeof GlossEmoji, "function");
+    assert.equal(prepareGlossEmoji("🧭⬆️", { monochrome: true })[1].text, "🡹");
+    assert.match(renderGlossEmojiHTML("⬆️"), /heavy-barb-arrow/);
+  `], { cwd: consumer, stdio: "inherit" });
   execFileSync(process.execPath, ["--input-type=module", "-e", 'await import("lingop/utils/string"); await import("lingop/stroke-order"); await import("lingop/content/lingodex"); const images = await import("lingop/images"); if (typeof images.createImageClient !== "function") throw new Error("Missing image client export");'], { cwd: consumer, stdio: "inherit" });
   execFileSync(process.execPath, ["--input-type=module", "-e", `
     import assert from "node:assert/strict";

@@ -1,3 +1,5 @@
+@import "./gloss-emoji.css";
+
 /* Fonts used directly by Lingop's AnnotatedTextView. Relative URLs allow the
  * package stylesheet to provide the same typography to every consumer. */
 @font-face {
@@ -8,15 +10,6 @@
   src: url("./fonts/NotoEmoji-Regular.ttf") format("truetype");
   /* Monochrome Noto Emoji is under 1 MB. This is distinct from the deferred
    * approximately 24 MB Noto Color Emoji font documented below. */
-}
-
-@font-face {
-  font-family: "Lingop Heavy Barb Arrows";
-  font-style: normal;
-  font-weight: 400;
-  font-display: block;
-  src: url("./fonts/NotoSansSymbols2-HeavyBarb.ttf") format("truetype");
-  unicode-range: U+1F878-1F87F;
 }
 
 /* Noto Sans JP is no longer declared here: AnnotatedTextView loads Google Fonts'
@@ -217,56 +210,6 @@
     sans-serif
   );
 }
-
-/* Direction fixes are per grapheme. BW explicitly uses Noto monochrome. For default
- * color fonts, the view estimates whether the platform uses Apple or Noto Color.
- * Custom fonts can differ. colorEmojiFontIsNoto overrides the estimate without
- * selecting a font. */
-.annotated-text-view .gloss-emoji .grapheme.to-flip,
-.annotated-text-view .emoji-bw-font .grapheme.to-flip-for-noto,
-.annotated-text-view-wrapper[data-color-emoji-is-noto="true"] .emoji-color-font .grapheme.to-flip-for-noto,
-.annotated-text-view-wrapper:is([data-color-emoji-is-apple="true"], [data-color-emoji-is-noto="true"])
-  .emoji-color-font .grapheme.to-flip-for-apple-or-noto-color {
-  transform: scaleX(-1);
-}
-
-.annotated-text-view .gloss-emoji .grapheme.reset-font {
-  font-family: "Noto Sans", system-ui, serif;
-}
-
-.annotated-text-view .gloss-emoji .grapheme.heavy-barb-arrow {
-  font-family: "Lingop Heavy Barb Arrows", "Noto Sans Symbols 2", sans-serif;
-}
-
-/* Plain numbers in emoji glosses need text glyphs and compact spacing. */
-.annotated-text-view .gloss-emoji .grapheme.text-number {
-  font-family: Arial, sans-serif;
-  letter-spacing: -0.10em;
-}
-
-/* 2026-09-24: Disabled legacy color-font preference. Emojis now play a smaller
- * role in Camp Lingo products; consistent Noto artwork no longer justifies a
- * non-default font. Let the browser choose color emoji naturally. Explicit
- * monochrome styling above remains supported. Keep this rule for reference,
- * including the old coupled flips. Default color fonts can themselves be Noto;
- * the active rule above now handles those flips independently of font selection.
- * Previously: outside the Safari feature check, prefer platform Noto. That CSS
- * capability check never established which font actually rendered a glyph.
-@supports not (font: -apple-system-body) {
-  .annotated-text-view .emoji-color-font {
-    font-family: var(
-      --lingop-atv-color-emoji-font-family,
-      "Noto Color Emoji",
-      "Apple Color Emoji",
-      sans-serif
-    );
-  }
-
-  .annotated-text-view .emoji-color-font .grapheme.to-flip-for-noto {
-    transform: scaleX(-1);
-  }
-}
-*/
 
 /* An entirely empty spelling row should not push the visible text off centre.
  * Keep placeholders when another word has spelling, so mixed hints and

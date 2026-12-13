@@ -24,11 +24,8 @@ import {
 export { groupAnnotatedTokensToPreventWidows } from "../annotated-text-utils.js";
 
 import { browserColorEmojiFont, type SystemColorEmojiFont } from "./emoji-platform.js";
-import {
-  isHeavyBarbArrow,
-  replaceGlossEmojiArrows,
-  segmentGlossEmoji,
-} from "./gloss-emoji-graphemes.js";
+import { GlossEmojiGlyphs } from "./gloss-emoji.js";
+import type { GlossEmojiOptions } from "../gloss-emoji.js";
 
 import { prepareDisplayText } from "../annotated-text-model.js";
 import { matchingSpelling, tokenSpellingParts } from "../../core/language/spelling-display.js";
@@ -39,11 +36,6 @@ import type {
   PhoneticPart,
   PhoneticToken,
 } from "../../core/annotation/types.js";
-import {
-  convertEmojiTextToBlackWhiteCompatibleEmojiText,
-  shouldBlackWhiteEmojiUseColorEmojiFont,
-  shouldFlipEmoji,
-} from "../../core/emojify.js";
 import {
   doesLangMainScriptHaveReadingGuide,
   getLang,
@@ -211,6 +203,7 @@ export type AnnotatedTextViewProps = {
   /** Reports whether this view is still resolving any visible gloss emojis. */
   onEmojiLoadStateChange?: (isLoading: boolean) => void;
   isEmojiBlackWhite?: boolean;
+  resolveGlossEmojiImage?: GlossEmojiOptions["resolveImage"];
   /** Override the platform estimate for Noto-only color-glyph flips. Does not
    * select/load a font or affect explicit monochrome Noto styling. */
   colorEmojiFontIsNoto?: boolean;
@@ -799,6 +792,8 @@ function TokenMainTextSpan({
 type TokenGlossViewProps = {
   astyle: ResolvedAnnotatedTextStyle;
   isEmojiBlackWhite: boolean;
+  colorFont: SystemColorEmojiFont;
+  resolveGlossEmojiImage: GlossEmojiOptions["resolveImage"];
   glossTextTipLang: string;
   lang: string;
   lingopClient: LingoDataClient;
@@ -819,6 +814,8 @@ type TokenGlossViewProps = {
 function TokenGlossView({
   astyle,
   isEmojiBlackWhite,
+  colorFont,
+  resolveGlossEmojiImage,
   glossTextTipLang,
   lang,
   lingopClient,
@@ -871,11 +868,6 @@ function TokenGlossView({
     : hasPreparedTipLangGloss
       ? preparedTipLangGloss ?? enGloss
       : matchingTipLangGloss ?? enGloss;
-  const displayEmoji = resolvedEmoji ? replaceGlossEmojiArrows(resolvedEmoji) : null;
-  const emoji =
-    displayEmoji && isEmojiBlackWhite
-      ? convertEmojiTextToBlackWhiteCompatibleEmojiText(displayEmoji)
-      : displayEmoji;
   const isWordUnfamiliar = (wordSubMorphemes ?? []).some(({ morpheme }) => {
     const morphemeStreak =
       userWordStreaks?.[lang]?.[morpheme.toUpperCase()] ?? 0;
@@ -956,17 +948,7 @@ function TokenGlossView({
     return null;
   }
 
-  // Emoji Font
-  let emojiFont = "emoji-color-font";
-  if (
-    emoji &&
-    isEmojiBlackWhite &&
-    !shouldBlackWhiteEmojiUseColorEmojiFont(emoji)
-  ) {
-    emojiFont = "emoji-bw-font";
-  }
-  // Keep number runs together; other emoji remain separate for direction fixes.
-  const emojiGraphemes = emoji ? segmentGlossEmoji(emoji) : [];
+  const emojiFont = isEmojiBlackWhite ? "emoji-bw-font" : "emoji-color-font";
   const emojiSizeReserveText =
     tipLangGloss ?? enGloss ?? token.gloss ?? visuallyEmpty;
   const tokenIsHinted = shouldDisplayGloss;
@@ -1009,7 +991,6 @@ function TokenGlossView({
             lineHeight: 1,
             fontSize: `${astyle.glossEmojiSize}px`,
             color: astyle.glossEmojiColor,
-            ...(isEmojiBlackWhite ? { filter: "grayscale(100%)" } : {}),
           }}
           // FUTURE CONSIDERATION: CUR: BRUTE Temp Forcing to LTR. FUTURE: For RTL Langs: Emoji Content needs to adopt: (ARROW DIRECTIONS + Reflip Directions of Emojis) - 20260707
           dir="ltr"
@@ -1042,37 +1023,9 @@ function TokenGlossView({
                 className="annotated-text-inline-spinner"
                 aria-label="Loading emoji"
               />
-            ) : emoji ? (
-              emojiGraphemes.map((grapheme, index) => {
-                const flip = shouldFlipEmoji(grapheme);
-                const isPlainNumber = /^[0-9]+$/.test(grapheme);
-                return (
-                  <span
-                    key={`${index}-${grapheme}`}
-                    className={`grapheme${
-                      ["Ọ", "Ȯ", "»", "≻"].includes(grapheme) ? " reset-font" : ""
-                    }${isPlainNumber ? " text-number" : ""}${
-                      isHeavyBarbArrow(grapheme) ? " heavy-barb-arrow" : ""
-                    }${
-                      flip === "YES"
-                        ? " to-flip"
-                        : flip === "IF_NOTO"
-                          ? " to-flip-for-noto"
-                          : flip === "IF_APPLE_OR_NOTO_COLOR"
-                            ? " to-flip-for-apple-or-noto-color"
-                            : ""
-                    }`}
-                    style={{
-                      display: "inline-block",
-                      transform: /^🧭[\uFE0E\uFE0F]?$/u.test(grapheme)
-                        ? "rotate(-45deg)"
-                        : undefined,
-                    }}
-                  >
-                    {grapheme}
-                  </span>
-                );
-              })
+            ) : resolvedEmoji ? (
+              <GlossEmojiGlyphs text={resolvedEmoji} monochrome={isEmojiBlackWhite}
+                colorFont={colorFont} resolveImage={resolveGlossEmojiImage} />
             ) : (
               tipLangGloss ?? token.gloss ?? visuallyEmpty
             )}
@@ -1189,6 +1142,7 @@ function LoadedAnnotatedTextViewComponent({
   onEmojiLoadStateChange,
   astyle: astyleInput = DEFAULT_ANNOTATED_TEXT_STYLE,
   isEmojiBlackWhite = false,
+  resolveGlossEmojiImage,
   colorEmojiFontIsNoto,
   glossTextTipLang = "en",
   showTokenGlossPrefix_TO__ = true,
@@ -1889,6 +1843,8 @@ function LoadedAnnotatedTextViewComponent({
                         <TokenGlossView
                           astyle={astyle}
                           isEmojiBlackWhite={isEmojiBlackWhite}
+                          colorFont={usesNotoColor ? "NOTO" : systemColorEmojiFont === "APPLE" ? "APPLE" : "OTHER"}
+                          resolveGlossEmojiImage={resolveGlossEmojiImage}
                           glossTextTipLang={glossTextTipLang}
                           lang={linearizedAText.lang}
                           lingopClient={lingopClient}

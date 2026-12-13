@@ -84,7 +84,8 @@ describe("standalone annotated text", () => {
       wordClassName: 'word" id="bad', astyle: { mainTextSize: 16, spellingSize: 9, mainTextColor: 'red" id="bad' } });
     expect(html).toContain("font-size:16px");
     expect(html).toContain("font-size:9px");
-    for (const value of ["&lt;&amp;", "&lt;/rt&gt;", "&lt;img&gt;", "&lt;svg&gt;"]) expect(html).toContain(value);
+    for (const value of ["&lt;&amp;", "&lt;/rt&gt;", "&lt;img&gt;"]) expect(html).toContain(value);
+    expect(html.replace(/<[^>]*>/g, "")).toContain("&lt;svg&gt;");
     expect(html).not.toMatch(/ onclick="| id="|<img|<svg/);
   });
 });

@@ -620,6 +620,44 @@ Only the archive's manifest omits build scripts and development dependencies;
 the source manifest retains them for Git consumers. GitHub's automatic source
 ZIP/tar downloads are not substitutes for the prebuilt `.tgz` asset.
 
+## Shared emoji glosses
+
+Use `GlossEmoji` for saved clues and `AnnotatedTextView` for annotated words.
+Both render the same glyphs. The standalone component does not need a provider or a lookup.
+
+```tsx
+import { GlossEmoji } from "lingop/ui/next";
+import "lingop/ui/next/annotated-text.css";
+
+<GlossEmoji text="🧭⬆️" monochrome colorFont="NOTO" />
+```
+
+For standalone HTML, import `renderGlossEmojiHTML` from `lingop/ui` and load
+`lingop/ui/gloss-emoji.css` alongside the host's emoji fonts. The annotated
+text stylesheet already includes this CSS. Use `--lingop-atv-color-emoji-font-family`
+and `--lingop-atv-bw-emoji-font-family` for custom stacks.
+
+Pass the original string with its emoji presentation selectors to
+`prepareGlossEmoji(text, options)` from `lingop/ui`. The resulting array keeps
+joined emoji and number groups intact. The same options work with standalone
+HTML and React. Set `colorFont` to `NOTO`, `APPLE` or `OTHER` for the selected
+colour font. The monochrome option uses Noto and applies grayscale only to
+glyphs needing colour fallback. An optional `resolveImage(glyph)` can return
+a trusted `{ src, alt }` for individual glyphs. Annotated React views accept
+`resolveGlossEmojiImage`. The HTML annotation API accepts `glossEmojiOptions`.
+
+```ts
+import { prepareGlossEmoji, loadGlossEmojiAssets, measureGlossEmoji, drawGlossEmoji } from "lingop/ui";
+
+const parts = prepareGlossEmoji("🧭⬆️", { monochrome: true });
+const fonts = { monoFamily: '"Noto Emoji", sans-serif' };
+const images = await loadGlossEmojiAssets(parts, fonts);
+const settings = { ...fonts, size: 24, images };
+const width = measureGlossEmoji(context, parts, settings);
+context.textBaseline = "middle";
+drawGlossEmoji(context, parts, width / 2, 12, settings);
+```
+
 ## Lingo Data Usage
 
 For localization, translation, annotation, word-explicitation, emoji, and SBWords workflows, prefer `createLingoDataClient()` from `lingop/core`.
