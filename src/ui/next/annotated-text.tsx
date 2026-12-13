@@ -169,21 +169,26 @@ type ResolvedAnnotatedTextStyle = Required<
   Omit<AnnotatedTextStyle, "css">
 > & {
   css?: CSSProperties;
+  inline: boolean;
 };
 
 function resolveAnnotatedTextStyle(
   astyle: AnnotatedTextStyle,
   showMainText: boolean,
+  inline: boolean,
 ): ResolvedAnnotatedTextStyle {
   return {
     ...DEFAULT_ANNOTATED_TEXT_STYLE,
     ...astyle,
+    inline,
     spellingColor: astyle.spellingColor ?? (!showMainText ? astyle.mainTextColor : undefined)
       ?? DEFAULT_ANNOTATED_TEXT_STYLE.spellingColor,
   } as ResolvedAnnotatedTextStyle;
 }
 
 export type AnnotatedTextViewProps = {
+  /** Flow with surrounding text. Leave audio and word actions off inside a button or link. */
+  inline?: boolean;
   /** A null annotation renders Lingop's loading-annotations indicator. */
   annotatedText: AnnotatedText | null;
   /** Explicit selection wins over preferences; null uses backend spelling. */
@@ -488,7 +493,7 @@ function TokenSpellingAndMainView({
       <span
         className="token-spelling-and-main"
         style={{
-          display: "inline-flex",
+          display: astyle.inline ? "inline-grid" : "inline-flex",
           flexDirection: astyle.spellingOnBottom ? "column-reverse" : "column",
           alignItems: "center",
         }}
@@ -528,6 +533,7 @@ function TokenSpellingAndMainView({
       style={{
         display: "inline-flex",
         alignItems: "center",
+        ...(astyle.inline ? { flexWrap: "wrap", maxWidth: "100%", alignItems: "baseline" } : {}),
         ...(astyle.tokenPhonicsColumnGap
           ? { columnGap: astyle.tokenPhonicsColumnGap }
           : {}),
@@ -587,7 +593,7 @@ function TokenPhoneticPartView({
       data-span-dot={formattedPart?.dotAfter && showMainText && shouldShowSpelling || undefined}
       className="phonic"
       style={{
-        display: "inline-flex",
+        display: astyle.inline ? "inline-grid" : "inline-flex",
         flexDirection: astyle.spellingOnBottom ? "column-reverse" : "column",
         alignItems: "center",
         minWidth: "max-content",
@@ -646,6 +652,13 @@ function TokenSpellingTextSpan({
         whiteSpace: isLangWordSpaced(lang) === true ? "pre" : undefined,
         fontSize: `${localSpellingSize}px`,
         color: astyle.spellingColor,
+        // One grid cell uses the main text for the baseline. Reserving space
+        // on the reading itself also collapses it when the hint row is hidden.
+        ...(astyle.inline && showMainText ? {
+          gridArea: "1 / 1", order: 1,
+          alignSelf: astyle.spellingOnBottom ? "end" : "start",
+          [astyle.spellingOnBottom ? "marginTop" : "marginBottom"]: astyle.mainTextSize,
+        } : {}),
         ...(astyle.spellingTextTransform
           ? { textTransform: astyle.spellingTextTransform }
           : {}),
@@ -696,6 +709,9 @@ function TokenMainTextSpan({
         whiteSpace: isLangWordSpaced(lang) === true ? "pre" : undefined,
         opacity: isWord ? 1 : 0.8,
         color: astyle.mainTextColor,
+        ...(astyle.inline ? {
+          gridArea: "1 / 1", textAlign: "center", alignSelf: astyle.spellingOnBottom ? "start" : "end",
+        } : {}),
         fontSize: `${astyle.mainTextSize}px`,
         ...(astyle.mainTextTextTransform
           ? { textTransform: astyle.mainTextTextTransform }
@@ -1054,6 +1070,7 @@ type LoadedAnnotatedTextViewProps = Omit<
 > & { annotatedText: AnnotatedText };
 
 function LoadedAnnotatedTextViewComponent({
+  inline = false,
   annotatedText,
   spellingSystem: explicitSpellingSystem,
   preparedSpelling,
@@ -1097,7 +1114,7 @@ function LoadedAnnotatedTextViewComponent({
     showSpelling ?? userLingoPrefsData?.prefShowSpelling ?? "ALWAYS";
   const resolvedShowMainText =
     showMainText ?? userLingoPrefsData?.prefShowMainText ?? true;
-  const astyle = resolveAnnotatedTextStyle(astyleInput, resolvedShowMainText);
+  const astyle = resolveAnnotatedTextStyle(astyleInput, resolvedShowMainText, inline);
   const resolvedShowGlossText =
     showGlossText ?? userLingoPrefsData?.prefShowGlossText ?? "ALWAYS";
   const resolvedShowGlossEmoji =
@@ -1122,7 +1139,10 @@ function LoadedAnnotatedTextViewComponent({
     () => layoutAnnotatedTokensWithLineBreaks(linearizedAText.tokens),
     [linearizedAText.tokens],
   );
-  const exportHTMLElementRef = useRef<HTMLDivElement>(null);
+  const exportHTMLElementRef = useRef<HTMLElement | null>(null);
+  const setExportElement = useCallback((element: HTMLElement | null) => {
+    exportHTMLElementRef.current = element;
+  }, []);
   const userWordStreaksData = useOptionalUserWordStreaksData();
   const userWordStreaks = userWordStreaksData?.userWordStreaks;
   const ensureUserWordStreaksForLang =
@@ -1517,19 +1537,21 @@ function LoadedAnnotatedTextViewComponent({
     />
   ) : null;
   const shouldReserveActionSlot = showActionPlayAudio;
-  const actionSlotStyle = actionsAreVertical
+  const Box = inline ? "span" : "div";
+  const actionSlotStyle: CSSProperties = inline ? { display: "inline-flex" } : actionsAreVertical
     ? { width: "100%", minHeight: 32 }
     : { minWidth: 32 };
 
   return (
-    <div
+    <Box
       className="annotated-text-view-wrapper"
+      data-inline={inline || undefined}
       data-color-emoji-is-noto={usesNotoColor}
       data-color-emoji-is-apple={!usesNotoColor && systemColorEmojiFont === "APPLE"}
       data-emoji-loading={isLoadingEmojis ? "true" : "false"}
       dir={mainScript?.is_ltr === false ? "rtl" : undefined}
       data-actions-placement={actionsPlacement}
-      style={{
+      style={inline ? { display: "inline" } : {
         display: "flex",
         width: "100%",
         alignItems: "stretch",
@@ -1550,22 +1572,22 @@ function LoadedAnnotatedTextViewComponent({
           as actions increase. They may move into their own wrapper; now that
           Hint is deprecated, Speak is the only action button. - 20260621 */}
       {actionsAtStart && shouldReserveActionSlot && (
-        <div
+        <Box
           className="annotated-text-actions"
           style={actionSlotStyle}
         >
           {actionButton}
-        </div>
+        </Box>
       )}
 
       {/* ANNOTATED TEXT VIEW */}
-      <div
-        ref={exportHTMLElementRef}
+      <Box
+        ref={setExportElement}
         className="annotated-text-view"
         lang={linearizedAText.lang}
         aria-label={linearizedAText.lang_text}
         style={{
-          display: "flex",
+          display: inline ? "inline" : "flex",
           flex: 1,
           flexWrap: "wrap",
           alignContent: "center",
@@ -1579,10 +1601,12 @@ function LoadedAnnotatedTextViewComponent({
           ...astyle.css,
         }}
       >
-        <div className="tokens" style={{ display: "contents" }}>
+        <Box className="tokens" style={{ display: "contents" }}>
           {/* Group tokens to prevent widows such as standalone punctuation. */}
-          {tokenLayoutItems.map((layoutItem) => layoutItem.kind === "lineBreak" ? (
-            <div
+          {tokenLayoutItems.map((layoutItem) => layoutItem.kind === "lineBreak" ? inline ? (
+            <br key={layoutItem.key} className="token-line-break" />
+          ) : (
+            <Box
               key={layoutItem.key}
               className="token-line-break"
               aria-hidden="true"
@@ -1592,7 +1616,7 @@ function LoadedAnnotatedTextViewComponent({
               }}
             />
           ) : (
-            <div
+            <Box
               key={layoutItem.key}
               className="token-group"
               style={{
@@ -1601,6 +1625,7 @@ function LoadedAnnotatedTextViewComponent({
                 // line taller. Fill that height so every word's hover/tap
                 // target includes the corresponding blank rows, while its
                 // visible spelling and main-text content remains at the top.
+                ...(inline ? { maxWidth: "100%", verticalAlign: "baseline" } : {}),
                 alignSelf: "stretch",
                 alignItems: "stretch",
               }}
@@ -1642,7 +1667,7 @@ function LoadedAnnotatedTextViewComponent({
                 );
 
                 return (
-                  <div
+                  <Box
                     key={key}
                     className={`token${
                       activeWordDetailHandler && isWordToken(token)
@@ -1688,7 +1713,7 @@ function LoadedAnnotatedTextViewComponent({
                         glossPlacementFlexDirections[astyle.glossPlacement],
                       alignItems: "center",
                       gap: DEFAULT_TOKEN_GLOSS_GAP,
-                      minWidth: "max-content",
+                      minWidth: inline ? 0 : "max-content",
                       paddingInline: tokenInlinePadding,
                       opacity,
                       transition: "all 0.1s ease-in-out",
@@ -1814,21 +1839,21 @@ function LoadedAnnotatedTextViewComponent({
                           }
                         />
                       )}
-                  </div>
+                  </Box>
                 );
               })}
-            </div>
+            </Box>
           ))}
-        </div>
-      </div>
+        </Box>
+      </Box>
 
       {/* ACTION BUTTONS: END (RIGHT) */}
       {!actionsAtStart && shouldReserveActionSlot && (
-        <div className="annotated-text-actions" style={actionSlotStyle}>
+        <Box className="annotated-text-actions" style={actionSlotStyle}>
           {actionButton}
-        </div>
+        </Box>
       )}
-    </div>
+    </Box>
   );
 }
 
@@ -1842,15 +1867,16 @@ function AnnotatedTextViewComponent(
   ref: ForwardedRef<AnnotatedTextViewHandle>,
 ): ReactNode {
   if (!annotatedText) {
+    const Box = props.inline ? "span" : "div";
     return (
-      <div
+      <Box
         className="annotated-text-view-wrapper annotated-text-view-loading"
         role="status"
         aria-live="polite"
       >
         <span className="annotated-text-loading-spinner" aria-hidden="true" />
         <span>Loading Annotations</span>
-      </div>
+      </Box>
     );
   }
 

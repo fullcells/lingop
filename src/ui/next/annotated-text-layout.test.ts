@@ -36,6 +36,30 @@ const annotatedText: AnnotatedText = {
   owner_id: null,
 };
 
+describe("inline AnnotatedTextView", () => {
+  it("keeps phrasing markup throughout a sentence, including line breaks and action slots", () => {
+    const html = renderToStaticMarkup(createElement("p", null, "before ",
+      createElement(AnnotatedTextView, {
+        annotatedText: { ...annotatedText, tokens: [...annotatedText.tokens, { text: "\n", isWord: 0 }, ...annotatedText.tokens] },
+        inline: true, showActionPlayAudio: true, showGlossEmoji: "NEVER",
+      }), " after"));
+    expect(html).not.toContain("<div");
+    expect(html).toContain('data-inline="true"');
+    expect(html).toContain('<span class="annotated-text-actions"');
+    expect(html).toContain('<span class="token-group"');
+    expect(html).toContain('<br class="token-line-break"');
+  });
+
+  it("supports a passive button label while loading and preserves the default block view", () => {
+    const label = renderToStaticMarkup(createElement("button", null,
+      createElement(AnnotatedTextView, { annotatedText: null, inline: true })));
+    expect(label).not.toContain("<div");
+    expect(label).toContain('role="status"');
+    expect(renderToStaticMarkup(createElement(AnnotatedTextView, { annotatedText })))
+      .toContain('<div class="annotated-text-view-wrapper"');
+  });
+});
+
 describe("AnnotatedTextView row layout", () => {
   it("top-aligns token content while filling the annotated row's hit area", () => {
     const html = renderToStaticMarkup(
