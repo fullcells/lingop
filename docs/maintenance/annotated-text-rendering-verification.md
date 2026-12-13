@@ -1,8 +1,8 @@
-# Annotated text rendering · first verification pass
+# Annotated text rendering · verification
 
 13 December 2026 · [Upgrade plan and rollout checklist](./annotated-text-rendering-plan.md)
 
-The local candidate passed the web pilot. Keep existing consumer pins until a versioned build is verified and published. Linked consumers still use the previous compiled output. The results below cover the listed scenarios only.
+The first pass used an isolated build of the renderer. The follow-up below covers the 0.8.4 release candidate. Check each consumer’s actual installation during rollout, especially local links and vendored builds.
 
 ## What changed
 
@@ -26,7 +26,7 @@ The source handout path deliberately limits readings over kana and numerals. An 
 | パン屋 | や over 屋 | `pan'ya` |
 | スーパー | No duplicate reading | `suupaa` |
 
-## Evidence
+## First pass
 
 Node 22.23.5, pnpm 10.34.8. The isolated archive used the existing 0.8.3 version for tests only, built from the local source through `a6a017a`. Its SHA-256 was `34e67f673f8e924201f0c1036da39e83a369ced48626dc96483e5313e7b49383`. Never publish over the existing release. The earlier pilot archive through `e63f0e5` differs in compiled output only in Phaser and its declaration map.
 
@@ -49,10 +49,20 @@ Fourteen isolated consumers passed TypeScript checks using the candidate. These 
 
 The simulator used the real `PlayerScreen` and `WordSheet` from Lingo Trivia `658b3fe`, installed from an isolated unsigned build with a paused sample session. The four comparisons covered the full width from y = 180 to 2760 on 1320 × 2868 captures, excluding the system clock and home indicator. No real speech or account data was used. The iOS checkout and linked Lingop build were left alone.
 
-Chrome and WebKit both rendered all three target words in the standalone handout. Across the 12 grid captures, all checked pages reached their ready state and the tested rows and cells fit. Playwright Firefox failed to start on this Mac, including a retry from a second temporary folder. Firefox layout and export remain unverified.
+Chrome and WebKit both rendered all three target words in the standalone handout. Across the 12 grid captures, all checked pages reached their ready state and the tested rows and cells fit. Playwright Firefox failed to start on this Mac, including a retry from a second temporary folder. The follow-up tested desktop Firefox directly.
 
-## Before rollout
+## 0.8.4 follow-up
 
-1. Complete the remaining visual, assistive technology, speech, interaction and performance cases in the plan. In particular, check authenticated binder manuscripts, the secondary consumer screens and real-device behaviour. Type checks cover only part of that risk.
-2. Build a new version, rerun release qualification and test the actual archive in isolated installs. Rehearse restoring the previous archive and lockfiles. Keep changes to other activities and special-purpose editors separate.
-3. After publication, remove the Activity Packs patch and `patchedDependencies` entry together with the dependency update. Reinstall and rerun the editor and print checks. Update the CL Translate pin and lockfile and repeat the cached, delayed and switched-guide journeys. Then proceed through the remaining consumer groups in the plan.
+Two additional tests reproduced issues with a previously retained handle and the accessible name of spelling-only text. The handle now reads the committed spelling after `whenReady()` and spelling-only text omits the hidden answer from its label. The bilingual download action indicates PNG and waits for an annotation before becoming available. Type checking, all 855 tests, eight release tests and the package smoke checks passed.
+
+- Chrome 158, WebKit 26.5 and desktop Firefox 157 passed the same hydration, inline, switched-guide, superseded wait, keyboard, PNG and JA Travel handout checks. The speech action used a test callback. The inline sample also passed an automated accessibility scan in Chrome.
+- Translate’s shared bilingual view handled a cached annotation, delayed responses, guide changes, spelling copies and PNG downloads in Chrome and WebKit with controlled data providers.
+- Thirty-two additional component comparisons at 390 and 900 CSS px in Chrome and WebKit matched the installed packages and stock 0.8.3. These covered the binder and logic grid editors, database editor, flashcard editor, CampLingo home, CEFR, Words and Trivia. A dark flashcard had poor contrast in all three versions. Inheriting the card’s colour in the editor fixed it without changing Lingop’s defaults.
+- Additional TypeScript checks passed for Diacritivs, Write, Captions Annotator, Omniaccess, its Lingodex, word list and SSW editors, and the processor. The SSW check required the generated keyboard manifest. The universal documents, Diacritivs, Write, word list, SSW and processor suites passed.
+- A local 40-view Chrome sample showed no material slowdown in initial layout, changing the guide, repeating a render or PNG output. Detached test views returned to the baseline DOM count after cleanup. This sample is a regression check, not a device performance guarantee.
+
+## Remaining rollout checks
+
+1. Compare the distributed archive with the locally checked files. Replace the Activity Packs patch and update Translate’s dependency and lockfile. Repeat print, cached translation and download checks.
+2. Check linked builds, older pins and vendored assets when each consumer advances. Keep the previous manifest, lockfile and generated assets together for rollback.
+3. Component fixtures cannot verify private manuscripts or live account flows. Physical devices, live speech and manual screen-reader use still warrant testing.
