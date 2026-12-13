@@ -99,7 +99,7 @@ export const wordExplanationsByLang: WordExplanationsByLang = {
     "たち": `Makes nouns referring to people or animals plural, such as 私 to 私たち, “we.” A more casual alternative is ら.`,
     "ありますか": `“Is there?” – for inanimate things (polite question form)`,
     "いますか": `“Is there?” – for animate things (polite question form)`,
-    "ため": `“For the sake of that”`,
+    "ため": `“For the sake of” or “in order to”.`,
     "にとって": `"'s viewpoint", as in "from something's point-of-view".`,
     "いい": `"Good", a casual pronunciation of 良い. All other forms of 良い start with よ〜, not い〜.`,
     "ました": `"Did" – makes a verb polite past-tense.`,
