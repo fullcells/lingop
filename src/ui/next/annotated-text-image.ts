@@ -16,7 +16,10 @@ function copyTheme(element: HTMLElement, clone: HTMLElement) {
   const selectors = ".main-text, .phonic-spelling, .gloss-text, .gloss-emoji";
   const copies = clone.querySelectorAll<HTMLElement>(selectors);
   element.querySelectorAll(selectors).forEach((node, i) => {
-    copies[i]?.style.setProperty("color", view.getComputedStyle(node).color, "important");
+    const resolved = view.getComputedStyle(node);
+    for (const property of ["color", "font-family", "font-size", "font-style", "font-weight", "letter-spacing"]) {
+      copies[i]?.style.setProperty(property, resolved.getPropertyValue(property), "important");
+    }
   });
   for (let node: HTMLElement | null = element; node; node = node.parentElement) {
     const background = view.getComputedStyle(node).backgroundColor;

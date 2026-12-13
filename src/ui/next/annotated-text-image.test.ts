@@ -68,7 +68,10 @@ describe("annotated text image export", () => {
   it("keeps scoped pronunciation colours against the original surface", async () => {
     const foreground = { style: { setProperty: vi.fn() } };
     const clone = { style: {}, remove: vi.fn(), querySelectorAll: () => [foreground] };
-    const style = { color: "rgb(235, 240, 255)", backgroundColor: "rgb(20, 24, 40)" };
+    const style = {
+      color: "rgb(235, 240, 255)", backgroundColor: "rgb(20, 24, 40)",
+      getPropertyValue: (name: string) => name === "color" ? "rgb(235, 240, 255)" : "system-ui",
+    };
     const element = {
       ownerDocument: { defaultView: { getComputedStyle: () => style } },
       querySelectorAll: () => [foreground], cloneNode: () => clone,
@@ -78,6 +81,7 @@ describe("annotated text image export", () => {
     html2canvas.mockResolvedValue({ width: 164, height: 72, toDataURL: () => "data:" });
     await captureAnnotatedTextImage(element);
     expect(foreground.style.setProperty).toHaveBeenCalledWith("color", style.color, "important");
+    expect(foreground.style.setProperty).toHaveBeenCalledWith("font-family", "system-ui", "important");
     expect(clone.style).toMatchObject({ background: style.backgroundColor });
   });
 

@@ -5,6 +5,7 @@ import {
   useCallback,
   useEffect,
   useImperativeHandle,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -23,6 +24,7 @@ import {
 } from "../annotated-text-utils.js";
 export { groupAnnotatedTokensToPreventWidows } from "../annotated-text-utils.js";
 
+import { createViewReadiness } from "./annotated-text-ready.js";
 import { browserColorEmojiFont, type SystemColorEmojiFont } from "./emoji-platform.js";
 import { GlossEmojiGlyphs } from "./gloss-emoji.js";
 import type { GlossEmojiOptions } from "../gloss-emoji.js";
@@ -85,6 +87,8 @@ import type { L10nWordDetailHandler } from "./l10n-word-detail-types.js";
 export type { AnnotatedTextImageData } from "./annotated-text-image.js";
 
 export type AnnotatedTextViewHandle = {
+  /** Wait for this committed view to be measurable. Superseded renders reject with AbortError. */
+  whenReady: () => Promise<void>;
   requestDownloadImage: (index: number) => Promise<void>;
   requestImageData: (
     scale?: number,
@@ -469,6 +473,9 @@ function TokenSpellingAndMainView({
       ? localReadingGuideResult.token
       : null;
 
+  const guidePending = mainScriptHasReadingGuide && showMainTextReadingGuide &&
+    !token.phoneticToken?.length && !formattedParts && localReadingGuideResult?.signature !== readingGuideSignature;
+
   // BASE TEXT: WHEN ATEXT HAS NO PHONETICS.
   if (_showSpelling === "NEVER" || !atextHasPhonetics || (isCampEnglishSystem(spellingSystem) && !formattedParts)) {
     // OmniAccess intentionally renders no base-text row when both display
@@ -530,6 +537,7 @@ function TokenSpellingAndMainView({
     <span
       data-camp-phonemes={spellingSystem === SpellingSystem.EN_CL_PHONEMES || undefined}
       className="token-phonics"
+      data-annotation-pending={guidePending || undefined}
       style={{
         display: "inline-flex",
         alignItems: "center",
@@ -908,6 +916,10 @@ function TokenGlossView({
 
   return (
     <span
+      data-annotation-pending={(
+        (isLoadingEmoji && shouldShowGlossEmoji && isVisible(showGlossEmoji, !!l10nWordDetailHandler && isWordUnfamiliar)) ||
+        (loadingTipLangGloss && shouldShowGlossText && isVisible(showGlossText, !!l10nWordDetailHandler && isWordUnfamiliar))
+      ) || undefined}
       className="gloss"
       style={{
         display: "inline-flex",
@@ -1248,7 +1260,7 @@ function LoadedAnnotatedTextViewComponent({
     useState<{
       annotatedText: AnnotatedText;
       signature: string;
-      value: AnnotatedSpelling;
+      value: AnnotatedSpelling | null;
     } | null>(null);
 
   // Resolve one deduplicated emoji batch per view. TokenGlossView receives the
@@ -1302,13 +1314,17 @@ function LoadedAnnotatedTextViewComponent({
       .then(value => {
         if (!cancelled) setFormattedPhoneticPartsResult({ annotatedText: linearizedAText, signature: spellingFormatSignature, value });
       })
-      .catch(() => { /* Optional conversion failure retains source ruby. */ });
+      .catch(() => {
+        // Settle the source-reading fallback as a completed revision.
+        if (!cancelled) setFormattedPhoneticPartsResult({ annotatedText: linearizedAText, signature: spellingFormatSignature, value: null });
+      });
     return () => { cancelled = true; };
   }, [linearizedAText, spellingSystem, spellingFormatSignature, validPreparedSpelling, canConvert, englishReading]);
-  const formattedSpelling = validPreparedSpelling ?? (
-    formattedPhoneticPartsResult?.annotatedText === linearizedAText &&
+  const converted = formattedPhoneticPartsResult?.annotatedText === linearizedAText &&
     formattedPhoneticPartsResult.signature === spellingFormatSignature
-      ? formattedPhoneticPartsResult.value : undefined);
+      ? formattedPhoneticPartsResult.value : undefined;
+  const formattedSpelling = validPreparedSpelling ?? converted ?? undefined;
+  const spellingPending = canConvert && !validPreparedSpelling && converted === undefined;
   // A provider-free view with no requested system preserves the raw backend
   // spelling. Use a single contextual conversion for every explicit guide.
   const displaySpelling = validPreparedSpelling ?? (
@@ -1463,28 +1479,42 @@ function LoadedAnnotatedTextViewComponent({
     userWordStreaks,
   ]);
 
-  // EXPORTS: IMPERATIVE HANDLES (For Exports)
-  useImperativeHandle(
-    ref,
-    () => ({
+  // Only new inputs invalidate a waiter. Internal completions (spelling,
+  // translations, voice detection) must be able to commit without cancelling it.
+  const presentation = ref != null && JSON.stringify([
+    astyle, resolvedShowMainText, resolvedShowSpelling, resolvedShowGlossText, resolvedShowGlossEmoji,
+    resolvedShowMainTextReadingGuide, resolvedShouldFadeNonCoreWords, glossTextTipLang, isEmojiBlackWhite,
+    showTokenGlossPrefix_TO__, showActionPlayAudio, actionsPlacement, colorEmojiFontIsNoto,
+    enableWordStreaks, !!activeWordDetailHandler, nonCoreWordsFadeOpacity,
+  ]);
+  const readiness = useMemo(createViewReadiness, [
+    linearizedAText, spellingFormatSignature, validPreparedSpelling, presentation,
+    preparedGlossEmojis, preparedTipLangGlosses, resolveGlossEmojiImage, userWordStreaks,
+  ]);
+  useLayoutEffect(readiness.mount, [readiness]);
+  useImperativeHandle(ref, () => {
+    const whenReady = () => readiness.wait(exportHTMLElementRef.current);
+    async function requestImageData(scale?: number) {
+      await whenReady();
+      readiness.assertCurrent();
+      const image = await captureAnnotatedTextImage(exportHTMLElementRef.current!, scale);
+      readiness.assertCurrent();
+      return image;
+    }
+    return {
+      whenReady,
+      requestImageData,
       requestDownloadImage: async (index: number) => {
-        const element = exportHTMLElementRef.current;
-        if (!element) return;
         const scale = 4;
-        const { dataUrl } = await captureAnnotatedTextImage(element, scale);
-        downloadAnnotatedTextImage(dataUrl, index, scale);
-      },
-      requestImageData: async (scale?: number) => {
-        const element = exportHTMLElementRef.current;
-        if (!element) return undefined;
-        return captureAnnotatedTextImage(element, scale);
+        const image = await requestImageData(scale);
+        readiness.assertCurrent();
+        downloadAnnotatedTextImage(image.dataUrl, index, scale);
       },
       requestHTMLTableExport,
       triggerSpeechSynthesis,
       getSpelling,
-    }),
-    [getSpelling, requestHTMLTableExport, triggerSpeechSynthesis],
-  );
+    };
+  }, [readiness, getSpelling, requestHTMLTableExport, triggerSpeechSynthesis]);
 
   // DISPLAY: CORE WORD STATUSES
   useEffect(() => {
@@ -1516,6 +1546,7 @@ function LoadedAnnotatedTextViewComponent({
       .catch((error: unknown) => {
         // Fail open: unknown words stay fully visible if public data cannot load.
         if (!cancelled) {
+          setCoreWordStatusResult({ annotatedText: linearizedAText, statuses: linearizedAText.tokens.map(() => null) });
           console.error("Error determining core-word statuses:", error);
         }
       });
@@ -1584,6 +1615,8 @@ function LoadedAnnotatedTextViewComponent({
       <Box
         ref={setExportElement}
         className="annotated-text-view"
+        data-annotation-pending={(spellingPending ||
+          (resolvedShouldFadeNonCoreWords && !tokensCoreWordOrUnknownStatus)) || undefined}
         lang={linearizedAText.lang}
         aria-label={linearizedAText.lang_text}
         style={{
@@ -1827,7 +1860,7 @@ function LoadedAnnotatedTextViewComponent({
                             tokenEnglishGloss
                               ? (preparedGlossEmojis && Object.hasOwn(preparedGlossEmojis, tokenEnglishGloss)
                                 ? preparedGlossEmojis[tokenEnglishGloss]
-                                : matchingEmojiBatch?.[tokenEnglishGloss])
+                                : matchingEmojiBatch ? matchingEmojiBatch[tokenEnglishGloss] ?? null : undefined)
                               : null
                           }
                           preparedTipLangGloss={

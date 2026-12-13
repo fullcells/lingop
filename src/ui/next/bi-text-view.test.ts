@@ -8,6 +8,11 @@ const source = readFileSync(
 );
 
 describe("BiTextView loading state", () => {
+  it("receives spelling from the current view without a polling interval", () => {
+    expect(source).not.toContain("setInterval(");
+    expect(source).toContain("ref={receiveView}");
+    expect(source).toContain("setSpelling(view.getSpelling())");
+  });
   it("keeps ready focus-language text visible while annotations load", () => {
     expect(source).toMatch(/\{!focusA8n && \(\s*<span className="lingop-l10n-a8n-element__focus-plain-text">\s*\{focusLangText\}/);
     expect(source).not.toContain(

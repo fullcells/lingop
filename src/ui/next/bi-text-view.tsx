@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  useCallback,
   useEffect,
   useMemo,
   useRef,
@@ -292,13 +293,12 @@ export function BiTextView({
     void loadFocusLangA8n();
   }, [bilingualText?.focusLangText, focusLang, lingopClient, OAT, preparedFocusA8n]);
 
-  // Spelling
-  useEffect(() => {
-    const interval = window.setInterval(() => {
-      setSpelling(atvRef.current?.getSpelling() ?? null);
-    }, 100);
-    return () => window.clearInterval(interval);
-  }, [focusA8n, focusLang]);
+  // The view refreshes its imperative handle on every spelling change, including
+  // preference changes and prepared results. No timer or asset wait is needed.
+  const receiveView = useCallback((view: AnnotatedTextViewHandle | null) => {
+    atvRef.current = view;
+    if (view) setSpelling(view.getSpelling());
+  }, []);
 
   useEffect(
     () => () => {
@@ -412,7 +412,7 @@ export function BiTextView({
           {focusA8n && (
             <AnnotatedTextView
               annotatedText={focusA8n}
-              ref={atvRef}
+              ref={receiveView}
               astyle={{
                 spellingColor: defaultStyleVals.styleSpellingColor,
                 mainTextColor: defaultStyleVals.styleMainTextColor,
@@ -513,7 +513,7 @@ export function BiTextView({
                 <span>{focusLangInfo?.display_code ?? focusLang}</span>
               </button>
 
-              {spelling && (
+              {focusA8n && spelling && (
                 <>
                   {/* - COPY SPELLING */}
                   <button

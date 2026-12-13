@@ -1166,7 +1166,11 @@ and `isTokenHinted` for optional glosses and hints. For print layouts set
 `fragment: true` to inherit host typography, and supply `wordClassName` and
 `glossClassName` for local CSS. Sizes are pixels. Colors accept CSS names
 and hex values. `kanjiOnly` restricts Japanese ruby to kanji in traditional
-furigana exercises. The renderer never modifies the source annotation.
+furigana exercises. Use that legacy filter only where the worksheet deliberately
+suppresses readings over kana and numerals. Choosing Hiragana explicitly can
+annotate katakana and an authored numeral. For Romaji leave the filter off so
+`向かい`, `パン屋` and `スーパー` read `mukai`, `pan'ya` and `suupaa`.
+The renderer never modifies the source annotation.
 
 ## Rendering Annotation in React Native (iOS and Android)
 
@@ -1574,8 +1578,27 @@ const astyle: AnnotatedTextStyle = {
 <AnnotatedTextView annotatedText={annotatedText} astyle={astyle} />;
 ```
 
-Image export is available through the component ref. `html2canvas` is loaded
-only when one of these methods is called:
+Use `inline` for an annotation in a sentence, heading or compact label. The main text
+shares the surrounding baseline. Long words can wrap between phonetic parts. For a
+button or link label, keep audio and word-detail actions outside the control.
+
+```tsx
+<p>Look for <AnnotatedTextView inline annotatedText={sign} /> near the station.</p>
+```
+
+With `showMainText={false}` the pronunciation uses `astyle.spellingColor`, then
+`astyle.mainTextColor`, then the default colour. Two-row styling is unchanged.
+
+After the view mounts, await `whenReady()` on its ref before measuring a page.
+It waits for the current spelling, visible glosses, fonts and decoded images.
+Await all mounted refs for a sheet before applying your own page fitting. A null
+annotation has a loading indicator and no mounted handle. Replacing content or
+unmounting cancels pending work with `AbortError`. Retry on the current ref
+after the new render commits. Catch image failures and the 15-second timeout
+before saving or printing. Later container resizes remain the host's responsibility.
+
+Both image methods already await readiness and load `html2canvas` on demand.
+Reading `getSpelling()` is synchronous and may return null during conversion.
 
 ```tsx
 import { useRef } from "react";
@@ -1588,6 +1611,8 @@ const annotatedTextRef = useRef<AnnotatedTextViewHandle>(null);
 
 <AnnotatedTextView ref={annotatedTextRef} annotatedText={annotatedText} />;
 
+await annotatedTextRef.current?.whenReady();
+// Measure the surrounding page here if needed.
 await annotatedTextRef.current?.requestDownloadImage(0);
 const image = await annotatedTextRef.current?.requestImageData(2);
 const spelling = annotatedTextRef.current?.getSpelling();
