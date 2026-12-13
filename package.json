@@ -96,6 +96,10 @@
       "types": "./dist/ui/index.d.ts",
       "default": "./dist/ui/index.js"
     },
+    "./ui/html": {
+      "types": "./dist/ui/html/index.d.ts",
+      "default": "./dist/ui/html/index.js"
+    },
     "./ui/next": {
       "types": "./dist/ui/next/index.d.ts",
       "default": "./dist/ui/next/index.js"

@@ -33,28 +33,24 @@ export async function getAnnotatedSpelling(
     const { prepareEnglishSpelling } = await import("./english/prepare.js");
     return prepareEnglishSpelling(annotation, spellingSystem, reading);
   }
-  const japanese = annotation.lang.toLowerCase() === "ja";
-  const tokens = japanese
-    ? (await import("./japanese-spelling.js")).formatJapaneseSpellings(annotation.tokens, spellingSystem)
-    : await Promise.all(annotation.tokens.map(async token => Promise.all(
-      (token.phoneticToken?.length ? token.phoneticToken : [[token.text]]).map(async (part, index) => ({
-        chars: part[0]!,
-        spelling: token.isWord !== 1 ? token.text : part.length > 1
-          ? await getSpellingContent(annotation.lang, part as [string, string], spellingSystem, false)
-          : part[0]!,
-        sourcePartIndices: [index],
-        unresolved: token.isWord === 1 && part.length < 2,
-      })),
-    )));
+  if (annotation.lang.toLowerCase() === "ja") {
+    const { getJapaneseAnnotatedSpelling } = await import("./japanese-spelling.js");
+    return getJapaneseAnnotatedSpelling(annotation.tokens, spellingSystem, annotation.lang);
+  }
+  const tokens = await Promise.all(annotation.tokens.map(async token => Promise.all(
+    (token.phoneticToken?.length ? token.phoneticToken : [[token.text]]).map(async (part, index) => ({
+      chars: part[0]!,
+      spelling: token.isWord !== 1 ? token.text : part.length > 1
+        ? await getSpellingContent(annotation.lang, part as [string, string], spellingSystem, false)
+        : part[0]!,
+      sourcePartIndices: [index],
+      unresolved: token.isWord === 1 && part.length < 2,
+    })),
+  )));
   return {
     lang: annotation.lang, spellingSystem, tokens,
-    text: tokens.map(parts => parts.map(part => part.spelling || part.chars).join(japanese ? "" : " ")).join(japanese ? "" : " "),
+    text: tokens.map(parts => parts.map(part => part.spelling || part.chars).join(" ")).join(" "),
   };
 }
 
-/** Hiding duplicate ruby is presentation only; copy/export retains the complete spelling. */
-export function getSpellingPartDisplay(part: SpellingPart, lang: string, showMainText: boolean): string {
-  if (part.unresolved && !part.spelling) return showMainText ? "\u00a0" : part.chars;
-  if (showMainText && lang.toLowerCase() === "ja" && part.spelling === part.chars && part.chars !== "ー") return "\u00a0";
-  return part.spelling;
-}
+export { getSpellingPartDisplay } from "./spelling-display.js";

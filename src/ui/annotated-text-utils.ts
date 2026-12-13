@@ -1,3 +1,5 @@
+import { getSpellingPartDisplay } from "../core/language/spelling-display.js";
+import type { TripleDisplayState } from "./types.js";
 import type { AnnotatedToken, PhoneticPart } from "../core/annotation/types.js";
 
 export type IndexedAnnotatedToken = { index: number; token: AnnotatedToken };
@@ -114,15 +116,22 @@ export function phoneticPartToSpelling(
   lang: string,
   showMainText: boolean,
 ): string {
-  let phoneticPartSpelling = spelling ?? chars;
-
-  if (lang.toLowerCase() === "ja") {
-    // BE default is Hiragana. Hide duplicates when the main text already shows it.
-    if (phoneticPartSpelling === chars && chars !== "ー" && showMainText) {
-      phoneticPartSpelling = "\u00a0";
-    }
-  }
-
-  return phoneticPartSpelling;
+  return getSpellingPartDisplay({ chars, spelling: spelling ?? chars, unresolved: false }, lang, showMainText);
 }
 
+export function isWordToken(token: AnnotatedToken): boolean {
+  return token.isWord === 1;
+}
+
+export function isVisible(state: TripleDisplayState, hinted: boolean): boolean {
+  return state === "ALWAYS" || (state === "ON_HINT" && hinted);
+}
+
+export function getTokenEnglishGloss(token: AnnotatedToken, showPrefix: boolean): string | null {
+  const gloss = isWordToken(token) ? token.gloss ?? null : null;
+  return gloss && !showPrefix ? gloss.replace(/^to /i, "") : gloss;
+}
+
+export function inlineTokenPadding(index: number, count: number, size: number, spacing: number): string {
+  return index === count - 1 ? "0" : (size / 5 * spacing / 2).toFixed(2) + "px";
+}

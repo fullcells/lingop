@@ -18,7 +18,8 @@ import type {
   AnnotatedToken,
   ATokenSubMorphemes,
 } from "../../core/annotation/types.js";
-import { phoneticPartToSpelling } from "../annotated-text-utils.js";
+import { matchingSpelling, tokenSpellingParts } from "../../core/language/spelling-display.js";
+import { getTokenEnglishGloss, isVisible, phoneticPartToSpelling } from "../annotated-text-utils.js";
 import { getAnnotatedSpelling, getSpellingPartDisplay, type AnnotatedSpelling } from "../../core/language/annotation-spelling.js";
 import type { SpellingSystem } from "../../core/language/spelling-systems.js";
 import type { TripleDisplayState } from "../types.js";
@@ -112,9 +113,6 @@ export type AnnotatedTextViewProps = Omit<ViewProps, "children"> & {
 };
 
 const EMPTY = "\u00a0";
-const isVisible = (state: TripleDisplayState, hinted: boolean) =>
-  state === "ALWAYS" || (state === "ON_HINT" && hinted);
-
 /** Native renderer with optional app-owned Lingop speech controller. */
 export function AnnotatedTextView({
   annotatedText,
@@ -153,10 +151,9 @@ export function AnnotatedTextView({
   );
   const selectedSystem = spellingSystem !== undefined ? spellingSystem : preparedSpelling?.spellingSystem ?? null;
   const [converted, setConverted] = useState<{ model: typeof model; system: SpellingSystem | null; value: AnnotatedSpelling } | null>(null);
-  const prepared = preparedSpelling && model && annotatedText && preparedSpelling.lang === annotatedText.lang &&
-    preparedSpelling.spellingSystem === selectedSystem && preparedSpelling.tokens.length === model.tokens.length &&
-    preparedSpelling.tokens.every((parts, i) => parts.map(p => p.chars).join("") === model.tokens[i]?.text)
-      ? preparedSpelling : undefined;
+  const prepared = model && annotatedText
+    ? matchingSpelling({ lang: annotatedText.lang, tokens: model.tokens }, preparedSpelling, selectedSystem)
+    : undefined;
   useEffect(() => {
     if (!model || !annotatedText || prepared || spellingSystem === undefined) return;
     let cancelled = false;
@@ -174,10 +171,9 @@ export function AnnotatedTextView({
       morphemes: model.morphemesPerLinearToken[index] ?? [],
     };
     const hinted = token.isWord === 1 && (isTokenHinted?.(context) ?? false);
-    const rawGloss = token.isWord === 1 ? token.gloss ?? "" : "";
     return {
       context, hinted,
-      englishGloss: showTokenGlossPrefix_TO__ ? rawGloss : rawGloss.replace(/^to /i, ""),
+      englishGloss: getTokenEnglishGloss(token, showTokenGlossPrefix_TO__) ?? "",
       emojiVisible: token.isWord === 1 && isVisible(showGlossEmoji, hinted),
     };
   }) : [];
@@ -210,7 +206,7 @@ export function AnnotatedTextView({
   const layoutDirection: ViewStyle = { direction };
   const interactive = !!(onTokenPress || onTokenLongPress);
   const reserveSpelling = showSpelling !== "NEVER" &&
-    model.tokens.some((token) => token.phoneticToken?.length);
+    (!!formatted || model.tokens.some((token) => token.phoneticToken?.length));
   const fontScaling = {
     allowFontScaling,
     ...(maxFontSizeMultiplier === undefined ? {} : { maxFontSizeMultiplier }),
@@ -281,7 +277,7 @@ export function AnnotatedTextView({
             {groups.map((group, groupIndex) => (
               <View key={groupIndex} style={[styles.group, layoutDirection]}>
                 {group.map(({ token, index, context, spellingVisible, gloss, emoji, emojiLoading }, tokenIndex) => {
-                  const formattedParts = formatted?.tokens[index];
+                  const formattedParts = tokenSpellingParts(formatted, index, token, showMainText);
                   const parts = formattedParts?.map(p => [p.chars, p.spelling] as [string,string]) ?? (reserveSpelling && token.isWord === 1 && token.phoneticToken?.length
                     ? token.phoneticToken : [[token.text] as [string]]);
                   const showBase = showMainText || (showSpelling !== "NEVER" && !reserveSpelling);
@@ -306,11 +302,11 @@ export function AnnotatedTextView({
                     <View style={[styles.phonics, layoutDirection, { columnGap: resolved.tokenPhonicsColumnGap }]}>
                       {parts.map((part, partIndex) => {
                         // Preserve punctuation and missing readings in spelling-only mode.
-                        const hasReading = !!token.phoneticToken?.length;
+                        const hasReading = !!formattedParts?.length || !!token.phoneticToken?.length;
                         const spelling = !showMainText && token.isWord !== 1
                           ? token.text
                           : spellingVisible && (hasReading || !showMainText)
-                            ? formattedParts?.[partIndex] ? getSpellingPartDisplay(formattedParts[partIndex]!, annotatedText.lang, showMainText) : phoneticPartToSpelling(part, annotatedText.lang, showMainText)
+                            ? formattedParts?.[partIndex] ? getSpellingPartDisplay(formattedParts[partIndex]!, annotatedText.lang, showMainText, selectedSystem) : phoneticPartToSpelling(part, annotatedText.lang, showMainText)
                             : EMPTY;
                         return (
                           <View key={partIndex} style={[styles.part, {

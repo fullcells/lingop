@@ -1,7 +1,7 @@
 import { toHiragana, toKatakana, toRomaji } from "wanakana";
 import type { AnnotatedToken, PhoneticToken } from "../annotation/types.js";
 import { SpellingSystem } from "./spelling-systems.js";
-import type { SpellingPart } from "./annotation-spelling.js";
+import type { AnnotatedSpelling, SpellingPart } from "./annotation-spelling.js";
 
 const isKana = (text: string) => /^[\p{Script=Hiragana}\p{Script=Katakana}ー]+$/u.test(text);
 const smallKana = /^[ァィゥェォャュョヮ]$/u;
@@ -141,4 +141,15 @@ export function formatJapaneseSpellings(tokens: AnnotatedToken[], system: Spelli
     } else tokenParts.push({ chars: source.chars, spelling: spellings[i]!, sourcePartIndices: [source.part], unresolved: !source.known || /[っッー]/.test(spellings[i]!) && system === SpellingSystem.JA_ROMAJI });
   });
   return result;
+}
+
+/** Synchronous preparation for print measurement and server rendering. */
+export function getJapaneseAnnotatedSpelling(
+  tokens: AnnotatedToken[], spellingSystem: SpellingSystem | null = null, lang = "ja",
+): AnnotatedSpelling {
+  const formatted = formatJapaneseSpellings(tokens, spellingSystem);
+  return {
+    lang, spellingSystem, tokens: formatted,
+    text: formatted.flat().map(part => part.spelling || part.chars).join(""),
+  };
 }

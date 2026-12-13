@@ -14,6 +14,10 @@ import {
 } from "react";
 
 import {
+  getTokenEnglishGloss,
+  inlineTokenPadding,
+  isVisible,
+  isWordToken,
   layoutAnnotatedTokensWithLineBreaks,
   phoneticPartToSpelling,
 } from "../annotated-text-utils.js";
@@ -26,7 +30,8 @@ import {
   segmentGlossEmoji,
 } from "./gloss-emoji-graphemes.js";
 
-import { linearizeTemplaticAText } from "../../core/annotation/converters.js";
+import { prepareDisplayText } from "../annotated-text-model.js";
+import { matchingSpelling, tokenSpellingParts } from "../../core/language/spelling-display.js";
 import type {
   AnnotatedText,
   AnnotatedToken,
@@ -65,7 +70,6 @@ import {
 } from "../../core/lingo-data-client.js";
 import {
   ilike,
-  stripDisambiguatorFromToken,
   type ContentReference,
 } from "../../core/misc.js";
 import type { TripleDisplayState } from "../types.js";
@@ -287,10 +291,6 @@ export const NOTO_SANS_JP_STYLESHEET_URL =
 const mainTextWebFontStylesheetsByLang: Partial<Record<string, string>> = {
   ja: NOTO_SANS_JP_STYLESHEET_URL,
 };
-
-function isWordToken(token: AnnotatedToken): boolean {
-  return token.isWord === 1;
-}
 
 function escapeHTML(value: string): string {
   return value.replace(/[&<>"']/g, (character) => ({
@@ -548,12 +548,9 @@ function TokenSpellingAndMainView({
           part={part}
           formattedPart={formattedParts?.[partIndex]}
           shouldShowSpelling={
-            (_showSpelling === "ALWAYS" &&
-              (tokenCoreWordOrUnknownStatus !== false ||
-                showNonCoreSpelling === "ALWAYS")) ||
-            (_showSpelling === "ON_HINT" &&
-              (spellingSystem === SpellingSystem.EN_CL_PHONEMES || !!l10nWordDetailHandler) &&
-              isWordUnfamiliar)
+            isVisible(_showSpelling,
+              (spellingSystem === SpellingSystem.EN_CL_PHONEMES || !!l10nWordDetailHandler) && isWordUnfamiliar,
+            ) && (_showSpelling !== "ALWAYS" || tokenCoreWordOrUnknownStatus !== false || showNonCoreSpelling === "ALWAYS")
           }
           showMainText={_showMainText}
           spellingSystem={spellingSystem}
@@ -662,8 +659,7 @@ function TokenPhoneticPartView({
   ]);
 
   const formattedSpelling = formattedPart
-    ? (showMainText && spellingSystem === SpellingSystem.EN_CL_PHONEMES && formattedPart.spelling === chars
-      ? visuallyEmpty : getSpellingPartDisplay(formattedPart, lang, showMainText))
+    ? getSpellingPartDisplay(formattedPart, lang, showMainText, spellingSystem)
     : formatResult?.signature === formatSignature
       ? formatResult.value
       : standaloneSpelling;
@@ -819,21 +815,6 @@ type TokenGlossViewProps = {
   /** Undefined fetches the tip-language gloss; null falls back to English. */
   preparedTipLangGloss: string | null | undefined;
 };
-
-function getTokenEnglishGloss(
-  token: AnnotatedToken,
-  showTokenGlossPrefix_TO__: boolean,
-): string | null {
-  let gloss = isWordToken(token) ? token.gloss ?? null : null;
-  if (
-    gloss &&
-    !showTokenGlossPrefix_TO__ &&
-    gloss.toUpperCase().startsWith("TO ")
-  ) {
-    gloss = gloss.slice("TO ".length);
-  }
-  return gloss;
-}
 
 function TokenGlossView({
   astyle,
@@ -1017,10 +998,7 @@ function TokenGlossView({
     >
       {/* GLOSS EMOJI */}
       {/* 20260223: ON_HINT visibility can currently be applied directly here. */}
-      {(showGlossEmoji === "ALWAYS" ||
-        (l10nWordDetailHandler &&
-          isWordUnfamiliar &&
-          showGlossEmoji === "ON_HINT")) && (
+      {isVisible(showGlossEmoji, !!l10nWordDetailHandler && isWordUnfamiliar) && (
         <span
           className={`gloss-emoji ${emojiFont}`}
           style={{
@@ -1103,10 +1081,7 @@ function TokenGlossView({
       )}
 
       {/* GLOSS TEXT */}
-      {(showGlossText === "ALWAYS" ||
-        (l10nWordDetailHandler &&
-          isWordUnfamiliar &&
-          showGlossText === "ON_HINT")) && (
+      {isVisible(showGlossText, !!l10nWordDetailHandler && isWordUnfamiliar) && (
         <span
           className="gloss-text-wrapper"
           style={{
@@ -1259,7 +1234,7 @@ function LoadedAnnotatedTextViewComponent({
   // Render root-and-pattern languages linearly while retaining each surface
   // token's source morphemes for word-streak hinting.
   const { linearizedAText, morphemesPerLinearToken } = useMemo(
-    () => linearizeTemplaticAText(annotatedText),
+    () => prepareDisplayText(annotatedText),
     [annotatedText],
   );
   // Widow-safe token groups, with a full-width break wherever the text has a
@@ -1415,14 +1390,12 @@ function LoadedAnnotatedTextViewComponent({
   }, [isLoadingEmojis, onEmojiLoadStateChange]);
 
   // One contextual conversion supplies both visible ruby and exports.
-  const validPreparedSpelling = preparedSpelling?.lang === linearizedAText.lang &&
-    (!englishReading || (preparedSpelling.englishReading && englishReadingKey(preparedSpelling.englishReading) === englishReadingKey(englishReading))) &&
-    preparedSpelling.spellingSystem === (spellingSystem ?? null) &&
-    preparedSpelling.tokens.length === linearizedAText.tokens.length &&
-    preparedSpelling.tokens.every((parts, i) => parts.map(p => p.chars).join("") === linearizedAText.tokens[i]?.text)
-      ? preparedSpelling : undefined;
+  const validPreparedSpelling = matchingSpelling(linearizedAText, preparedSpelling, spellingSystem ?? null, englishReading);
+  // Kana can supply its own reading even without a backend phoneticToken.
+  const canConvert = campEnglish || linearizedAText.containsPhonetics ||
+    (linearizedAText.lang.toLowerCase() === "ja" && spellingSystem != null);
   useEffect(() => {
-    if (validPreparedSpelling || (!campEnglish && !linearizedAText.containsPhonetics)) return;
+    if (validPreparedSpelling || !canConvert) return;
     let cancelled = false;
     void getAnnotatedSpelling(linearizedAText, spellingSystem ?? null, englishReading)
       .then(value => {
@@ -1430,12 +1403,12 @@ function LoadedAnnotatedTextViewComponent({
       })
       .catch(() => { /* Optional conversion failure retains source ruby. */ });
     return () => { cancelled = true; };
-  }, [linearizedAText, spellingSystem, spellingFormatSignature, validPreparedSpelling, campEnglish, englishReading]);
+  }, [linearizedAText, spellingSystem, spellingFormatSignature, validPreparedSpelling, canConvert, englishReading]);
   const formattedSpelling = validPreparedSpelling ?? (
     formattedPhoneticPartsResult?.annotatedText === linearizedAText &&
     formattedPhoneticPartsResult.signature === spellingFormatSignature
       ? formattedPhoneticPartsResult.value : undefined);
-  const getSpelling = useCallback(() => (campEnglish || linearizedAText.containsPhonetics) ? formattedSpelling?.text ?? null : null, [linearizedAText, formattedSpelling, campEnglish]);
+  const getSpelling = useCallback(() => formattedSpelling?.text ?? null, [formattedSpelling]);
   const requestHTMLTableExport = useCallback(async () =>
     getAnnotatedTextHTMLTableExport(linearizedAText, formattedSpelling ?? await getAnnotatedSpelling(linearizedAText, spellingSystem ?? null, englishReading)),
     [linearizedAText, formattedSpelling, spellingSystem, englishReading]);
@@ -1745,8 +1718,7 @@ function LoadedAnnotatedTextViewComponent({
                 alignItems: "stretch",
               }}
             >
-              {layoutItem.tokens.map(({ token: unstrippedToken, index }) => {
-                const token = stripDisambiguatorFromToken(unstrippedToken);
+              {layoutItem.tokens.map(({ token, index }) => {
                 const tokenEnglishGloss = getTokenEnglishGloss(
                   token,
                   showTokenGlossPrefix_TO__,
@@ -1778,14 +1750,9 @@ function LoadedAnnotatedTextViewComponent({
                   !isWordUnfamiliar
                     ? nonCoreWordsFadeOpacity
                     : 1;
-                const tokenInlinePadding =
-                  index === linearizedAText.tokens.length - 1
-                    ? "0"
-                    : `${(
-                      (astyle.mainTextSize / 5.0) *
-                      astyle.wordSpacing /
-                      2.0
-                    ).toFixed(2)}px`;
+                const tokenInlinePadding = inlineTokenPadding(
+                  index, linearizedAText.tokens.length, astyle.mainTextSize, astyle.wordSpacing,
+                );
 
                 return (
                   <div
@@ -1906,7 +1873,7 @@ function LoadedAnnotatedTextViewComponent({
                         spellingSystem={spellingSystem}
                         token={token}
                         formattedParts={linearizedAText.lang.toLowerCase() === "ja" || campEnglish || validPreparedSpelling
-                          ? ((!resolvedShowMainText && formattedSpelling?.fullTokens) || formattedSpelling?.tokens)?.[index] : undefined}
+                          ? tokenSpellingParts(formattedSpelling, index, token, resolvedShowMainText) : undefined}
                         tokenCoreWordOrUnknownStatus={
                           tokensCoreWordOrUnknownStatus?.[index] ?? null
                         }

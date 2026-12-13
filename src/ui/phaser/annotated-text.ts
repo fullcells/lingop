@@ -1,7 +1,10 @@
 import Phaser from "phaser";
+import { matchingSpelling, sourceParts, tokenSpellingParts } from "../../core/language/spelling-display.js";
 import { getSpellingPartDisplay, type AnnotatedSpelling } from "../../core/language/annotation-spelling.js";
 
-import type { AnnotatedText, AnnotatedToken } from "../../core/annotation/types.js";
+import { layoutAnnotatedTokensWithLineBreaks } from "../annotated-text-utils.js";
+import { prepareDisplayText } from "../annotated-text-model.js";
+import type { AnnotatedText } from "../../core/annotation/types.js";
 
 export type PhaserAnnotatedTextStyle = {
   mainFontSize: number;
@@ -43,19 +46,6 @@ export function defaultPhaserAnnotatedTextStyle(): PhaserAnnotatedTextStyle {
     lineSpacing: 5,
     resolution: defaultResolution(),
   };
-}
-
-function tokenParts(token: AnnotatedToken): RubyPart[] {
-  const phonetic = token.phoneticToken;
-  if (!phonetic?.length) {
-    return [{ main: token.text, spelling: null, tokenEnd: true }];
-  }
-
-  return phonetic.map(([main, reading], index) => ({
-    main: main.replaceAll("‿", ""),
-    spelling: reading && reading !== main && reading !== "ー" ? reading : null,
-    tokenEnd: index === phonetic.length - 1,
-  }));
 }
 
 /**
@@ -112,11 +102,9 @@ export class PhaserAnnotatedText extends Phaser.GameObjects.Container {
   private rebuild(): void {
     this.removeAll(true);
     const style = this.styleConfig;
-    const columns = this.annotatedText.tokens.flatMap((token, index) => {
-      const prepared = this.preparedSpelling?.lang === this.annotatedText.lang ? this.preparedSpelling.tokens[index] : undefined;
-      if (!prepared || prepared.map(p => p.chars).join("") !== token.text) return tokenParts(token);
-      return prepared.map((part, i) => ({main: part.chars.replaceAll("‿", ""), spelling: getSpellingPartDisplay(part, this.annotatedText.lang, true).trim() || null, tokenEnd: i === prepared.length - 1}));
-    }).map((part) => {
+    const { linearizedAText } = prepareDisplayText(this.annotatedText);
+    const spelling = matchingSpelling(linearizedAText, this.preparedSpelling, this.preparedSpelling?.spellingSystem ?? null);
+    const columnFor = (part: RubyPart) => {
       const main = this.scene.add.text(0, 0, part.main, {
         fontFamily: style.fontFamily,
         fontSize: `${style.mainFontSize}px`,
@@ -134,29 +122,33 @@ export class PhaserAnnotatedText extends Phaser.GameObjects.Container {
         }).setOrigin(0.5).setResolution(style.resolution)
         : null;
       return { ...part, main, spelling, width: Math.max(main.width, spelling?.width ?? 0) };
-    });
-
-    const columnGap = (column: (typeof columns)[number]): number =>
-      column.tokenEnd ? style.tokenGap : style.partGap;
-    const groups: Array<typeof columns> = [];
-    let group: typeof columns = [];
-    for (const column of columns) {
-      group.push(column);
-      if (column.tokenEnd) {
-        groups.push(group);
-        group = [];
-      }
-    }
-    if (group.length) groups.push(group);
-
-    const widthOf = (items: typeof columns): number => items.reduce(
+    };
+    type Column = ReturnType<typeof columnFor>;
+    const columnGap = (column: Column): number => column.tokenEnd ? style.tokenGap : style.partGap;
+    const widthOf = (items: Column[]): number => items.reduce(
       (sum, column, index) => sum + column.width + (index === items.length - 1 ? 0 : columnGap(column)),
       0,
     );
-    const lines: Array<typeof columns> = [];
-    let line: typeof columns = [];
+    const lines: Array<Column[]> = [];
+    let line: Column[] = [];
     let lineWidth = 0;
-    for (const tokenGroup of groups) {
+    for (const item of layoutAnnotatedTokensWithLineBreaks(linearizedAText.tokens)) {
+      if (item.kind === "lineBreak") {
+        lines.push(line);
+        line = [];
+        lineWidth = 0;
+        continue;
+      }
+      const tokenGroup = item.tokens.flatMap(({ token, index }) => {
+        const parts = token.isWord === 1
+          ? tokenSpellingParts(spelling, index, token, true) ?? sourceParts(token) : [];
+        if (!parts.length) return [columnFor({ main: token.text, spelling: null, tokenEnd: true })];
+        return parts.map((part, i) => columnFor({
+          main: part.chars.replaceAll("‿", ""),
+          spelling: getSpellingPartDisplay(part, linearizedAText.lang, true, spelling?.spellingSystem).trim() || null,
+          tokenEnd: i === parts.length - 1,
+        }));
+      });
       const width = widthOf(tokenGroup);
       const nextWidth = line.length ? lineWidth + style.tokenGap + width : width;
       if (line.length && style.maxWidth !== undefined && nextWidth > style.maxWidth) {

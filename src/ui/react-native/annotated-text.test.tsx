@@ -22,6 +22,8 @@ vi.mock("react-native", async () => {
 });
 
 import { AnnotatedTextView, type AnnotatedTextViewProps } from "./index.js";
+import { getJapaneseAnnotatedSpelling } from "../html/index.js";
+import { SpellingSystem } from "../../core/language/spelling-systems.js";
 import { prepareAnnotatedText } from "./annotated-text-model.js";
 
 function annotation(tokens: AnnotatedToken[], lang = "ja"): AnnotatedText {
@@ -47,6 +49,13 @@ const flatStyle = (style: any): Record<string, any> =>
 beforeEach(() => { native.nodes.length = 0; });
 
 describe("native AnnotatedTextView", () => {
+  it("shows a converted reading for kana without backend phonetics", () => {
+    const annotatedText = annotation([{ text: "スーパー", isWord: 1 }]);
+    const preparedSpelling = getJapaneseAnnotatedSpelling(annotatedText.tokens, SpellingSystem.JA_ROMAJI);
+    render({ annotatedText, preparedSpelling });
+    expect(texts()).toEqual(["suupaa", "スーパー"]);
+  });
+
   it("renders furigana, surface text, gloss and punctuation as native text", () => {
     render();
     expect(texts()).toEqual(["ねこ", "猫", "cat", "\u00a0", "。", "\u00a0"]);

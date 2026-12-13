@@ -1095,6 +1095,41 @@ data: for example, `Obama` remains stored as `Obama`, while later calls using
 
 `line_idx` and `seg_idx` are optional and identify a `LocalizationSegment` within the larger document. Annotation helpers preserve them when creating the stored annotation ref. Omit `line_idx` and `seg_idx` when annotating the whole localization.
 
+## Annotated text in HTML and print
+
+`lingop/ui/html` produces escaped HTML with native `ruby` and `rt` elements.
+It works in Node and in browsers without React, a DOM or a hydration step.
+Pass the same `AnnotatedText` and spelling system used by `AnnotatedTextView`.
+
+```ts
+import { getAnnotatedSpelling, SpellingSystem } from "lingop/core/language";
+import { renderAnnotatedTextHTML, renderAnnotatedTextHTMLSync } from "lingop/ui/html";
+
+const spellingSystem = SpellingSystem.JA_ROMAJI;
+const html = await renderAnnotatedTextHTML({
+  annotatedText, spellingSystem, showSpelling: "ALWAYS", showGlossText: "NEVER",
+  astyle: { mainTextSize: 16, spellingSize: 9 },
+});
+
+// Reuse the same conversion with React or during repeated print measurements.
+const preparedSpelling = await getAnnotatedSpelling(annotatedText, spellingSystem);
+const measuredHTML = renderAnnotatedTextHTMLSync({ annotatedText, preparedSpelling });
+```
+
+The synchronous renderer also accepts Japanese systems directly and can display
+source phonetics when no system is selected. Other conversions require matching
+prepared spelling. With `showSpelling: "NEVER"` conversion is skipped.
+Use `getJapaneseAnnotatedSpelling(tokens, system)` to prepare Japanese readings
+synchronously. Keep whole annotations intact through conversion, including kana.
+
+The default shows surface text and readings. Set `showMainText: false` for
+pronunciation alone. Use `showGlossText`, `showGlossEmoji`, `getTokenEmoji`
+and `isTokenHinted` for optional glosses and hints. For print layouts set
+`fragment: true` to inherit host typography, and supply `wordClassName` and
+`glossClassName` for local CSS. Sizes are pixels. Colors accept CSS names
+and hex values. `kanjiOnly` restricts Japanese ruby to kanji in traditional
+furigana exercises. The renderer never modifies the source annotation.
+
 ## Rendering Annotation in React Native (iOS and Android)
 
 `lingop/ui/react-native` exports a native `AnnotatedTextView` using React Native
