@@ -496,20 +496,22 @@ export function BiTextView({
               <Icon name="more" />
             </summary>
             <div className="lingop-l10n-a8n-element__menu-content">
-              {/* - DOWNLOAD JPG (FOCUS) */}
+              {/* - DOWNLOAD PNG (FOCUS) */}
               <button
                 type="button"
                 className="lingop-l10n-a8n-element__menu-item"
+                disabled={!focusA8n}
                 onClick={() => {
                   closeMenu();
                   void atvRef.current?.requestDownloadImage(1).catch((error) => {
+                    if (error?.name === "AbortError") return;
                     console.error("Could not download annotation image:", error);
                     setStatus({ kind: "error", text: OAT("Error") });
                   });
                 }}
               >
                 <Icon name="image" />
-                <span>{OAT("Download")} JPG</span>
+                <span>{OAT("Download")} PNG</span>
                 <span>{focusLangInfo?.display_code ?? focusLang}</span>
               </button>
 
