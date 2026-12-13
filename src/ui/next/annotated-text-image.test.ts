@@ -65,6 +65,22 @@ describe("annotated text image export", () => {
     expect(clone.remove).toHaveBeenCalledOnce();
   });
 
+  it("keeps scoped pronunciation colours against the original surface", async () => {
+    const foreground = { style: { setProperty: vi.fn() } };
+    const clone = { style: {}, remove: vi.fn(), querySelectorAll: () => [foreground] };
+    const style = { color: "rgb(235, 240, 255)", backgroundColor: "rgb(20, 24, 40)" };
+    const element = {
+      ownerDocument: { defaultView: { getComputedStyle: () => style } },
+      querySelectorAll: () => [foreground], cloneNode: () => clone,
+      getBoundingClientRect: () => ({ width: 140 }),
+    } as unknown as HTMLElement;
+    vi.stubGlobal("document", { body: { appendChild: vi.fn() } });
+    html2canvas.mockResolvedValue({ width: 164, height: 72, toDataURL: () => "data:" });
+    await captureAnnotatedTextImage(element);
+    expect(foreground.style.setProperty).toHaveBeenCalledWith("color", style.color, "important");
+    expect(clone.style).toMatchObject({ background: style.backgroundColor });
+  });
+
   it("downloads using OmniAccess's one-based filename", () => {
     const link = { click: vi.fn(), remove: vi.fn() };
     const appendChild = vi.fn();

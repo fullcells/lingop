@@ -176,10 +176,13 @@ type ResolvedAnnotatedTextStyle = Required<
 
 function resolveAnnotatedTextStyle(
   astyle: AnnotatedTextStyle,
+  showMainText: boolean,
 ): ResolvedAnnotatedTextStyle {
   return {
     ...DEFAULT_ANNOTATED_TEXT_STYLE,
     ...astyle,
+    spellingColor: astyle.spellingColor ?? (!showMainText ? astyle.mainTextColor : undefined)
+      ?? DEFAULT_ANNOTATED_TEXT_STYLE.spellingColor,
   } as ResolvedAnnotatedTextStyle;
 }
 
@@ -720,7 +723,7 @@ function TokenSpellingTextSpan({
         userSelect: "none",
         whiteSpace: isLangWordSpaced(lang) === true ? "pre" : undefined,
         fontSize: `${localSpellingSize}px`,
-        color: showMainText ? astyle.spellingColor : "#000",
+        color: astyle.spellingColor,
         ...(astyle.spellingTextTransform
           ? { textTransform: astyle.spellingTextTransform }
           : {}),
@@ -1165,7 +1168,6 @@ function LoadedAnnotatedTextViewComponent({
     setSystemColorEmojiFont(browserColorEmojiFont());
   }, []);
   const usesNotoColor = colorEmojiFontIsNoto ?? systemColorEmojiFont === "NOTO";
-  const astyle = resolveAnnotatedTextStyle(astyleInput);
   const userLingoPrefsData = useOptionalUserLingoPrefsData();
   // Explicit per-instance inputs take precedence over shared user preferences.
   // Existing standalone defaults remain when no preferences provider is used.
@@ -1173,6 +1175,7 @@ function LoadedAnnotatedTextViewComponent({
     showSpelling ?? userLingoPrefsData?.prefShowSpelling ?? "ALWAYS";
   const resolvedShowMainText =
     showMainText ?? userLingoPrefsData?.prefShowMainText ?? true;
+  const astyle = resolveAnnotatedTextStyle(astyleInput, resolvedShowMainText);
   const resolvedShowGlossText =
     showGlossText ?? userLingoPrefsData?.prefShowGlossText ?? "ALWAYS";
   const resolvedShowGlossEmoji =

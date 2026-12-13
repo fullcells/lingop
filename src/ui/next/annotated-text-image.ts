@@ -8,6 +8,25 @@ const horizontalPadding = 12;
 const topPadding = 8;
 const bottomPadding = 24;
 
+// The export lives under body, outside scoped theme classes and CSS variables.
+// Resolve foregrounds against the live tree before detaching them from that theme.
+function copyTheme(element: HTMLElement, clone: HTMLElement) {
+  const view = element.ownerDocument?.defaultView;
+  if (!view) return;
+  const selectors = ".main-text, .phonic-spelling, .gloss-text, .gloss-emoji";
+  const copies = clone.querySelectorAll<HTMLElement>(selectors);
+  element.querySelectorAll(selectors).forEach((node, i) => {
+    copies[i]?.style.setProperty("color", view.getComputedStyle(node).color, "important");
+  });
+  for (let node: HTMLElement | null = element; node; node = node.parentElement) {
+    const background = view.getComputedStyle(node).backgroundColor;
+    if (background !== "transparent" && background !== "rgba(0, 0, 0, 0)") {
+      clone.style.background = background;
+      break;
+    }
+  }
+}
+
 export async function captureAnnotatedTextImage(
   element: HTMLElement,
   scale = 1,
@@ -26,6 +45,7 @@ export async function captureAnnotatedTextImage(
   clone.style.maxWidth = "none";
   clone.style.padding = `${topPadding}px ${horizontalPadding}px ${bottomPadding}px`;
   clone.style.background = "white";
+  copyTheme(element, clone);
   clone.style.position = "fixed";
   clone.style.top = "-10000px";
   clone.style.left = "-10000px";

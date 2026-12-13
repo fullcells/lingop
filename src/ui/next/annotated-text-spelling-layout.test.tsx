@@ -26,6 +26,21 @@ function render(props: Partial<React.ComponentProps<typeof AnnotatedTextView>> =
 function rows(html: string) {
   return html.match(/<span class="phonic-spelling"[^>]*>/g) ?? [];
 }
+describe('pronunciation colour', () => {
+  it.each([
+    [{}, false, '#000'],
+    [{mainTextColor: 'inherit'}, false, 'inherit'],
+    [{mainTextColor: 'white'}, true, '#000'],
+    [{spellingColor: 'currentColor'}, false, 'currentColor'],
+    [{mainTextColor: 'white', spellingColor: 'var(--reading)'}, false, 'var(--reading)'],
+    [{spellingColor: 'blue'}, true, 'blue'],
+  ] as const)('uses the specified or fallback colour for %o with showMainText=%s', (astyle, showMainText, color) => {
+    const spans = rows(render({astyle, showMainText, showSpelling: 'ALWAYS'}));
+    expect(spans.length).toBeGreaterThan(0);
+    for (const span of spans) expect(span).toContain("color:" + color);
+  });
+});
+
 describe('empty spelling row layout', () => {
   it('marks the entire row collapsible when all hints are hidden', () => {
     state.streaks = {貓: 5, 狗: 5};
