@@ -1,3 +1,4 @@
+import { spellingSourceKey } from "../spelling-display.js";
 import type { AnnotatedText, PhoneticToken } from "../../annotation/types.js";
 import type { AnnotatedSpelling, SpellingPart } from "../annotation-spelling.js";
 import { arpabetToIPA } from "../arpabet-to-ipa.js";
@@ -76,7 +77,7 @@ export async function prepareEnglishSpelling(
     }
   }
   return {
-    lang: annotation.lang, spellingSystem, englishReading: reading, tokens,
+    lang: annotation.lang, spellingSystem, sourceKey: spellingSourceKey(annotation.tokens), englishReading: reading, tokens,
     ...(reading.mode === "diff" ? { fullTokens } : {}),
     text: fullTokens.flat().map(p => p.spelling || p.chars).join(""),
   };

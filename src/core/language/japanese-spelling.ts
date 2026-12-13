@@ -1,4 +1,5 @@
 import { toHiragana, toKatakana, toRomaji } from "wanakana";
+import { spellingSourceKey } from "./spelling-display.js";
 import type { AnnotatedToken, PhoneticToken } from "../annotation/types.js";
 import { SpellingSystem } from "./spelling-systems.js";
 import type { AnnotatedSpelling, SpellingPart } from "./annotation-spelling.js";
@@ -149,7 +150,7 @@ export function getJapaneseAnnotatedSpelling(
 ): AnnotatedSpelling {
   const formatted = formatJapaneseSpellings(tokens, spellingSystem);
   return {
-    lang, spellingSystem, tokens: formatted,
+    lang, spellingSystem, tokens: formatted, sourceKey: spellingSourceKey(tokens),
     text: formatted.flat().map(part => part.spelling || part.chars).join(""),
   };
 }

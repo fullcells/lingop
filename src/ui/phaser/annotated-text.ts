@@ -1,9 +1,9 @@
 import Phaser from "phaser";
-import { matchingSpelling, sourceParts, tokenSpellingParts } from "../../core/language/spelling-display.js";
-import { getSpellingPartDisplay, type AnnotatedSpelling } from "../../core/language/annotation-spelling.js";
+import { matchingSpelling } from "../../core/language/spelling-display.js";
+import type { AnnotatedSpelling } from "../../core/language/annotation-spelling.js";
 
 import { layoutAnnotatedTokensWithLineBreaks } from "../annotated-text-utils.js";
-import { prepareDisplayText } from "../annotated-text-model.js";
+import { prepareDisplayText, staticDisplayParts } from "../annotated-text-model.js";
 import type { AnnotatedText } from "../../core/annotation/types.js";
 
 export type PhaserAnnotatedTextStyle = {
@@ -141,11 +141,11 @@ export class PhaserAnnotatedText extends Phaser.GameObjects.Container {
       }
       const tokenGroup = item.tokens.flatMap(({ token, index }) => {
         const parts = token.isWord === 1
-          ? tokenSpellingParts(spelling, index, token, true) ?? sourceParts(token) : [];
+          ? staticDisplayParts(token, index, linearizedAText.lang, spelling, true) : [];
         if (!parts.length) return [columnFor({ main: token.text, spelling: null, tokenEnd: true })];
         return parts.map((part, i) => columnFor({
           main: part.chars.replaceAll("‿", ""),
-          spelling: getSpellingPartDisplay(part, linearizedAText.lang, true, spelling?.spellingSystem).trim() || null,
+          spelling: part.display.trim() || null,
           tokenEnd: i === parts.length - 1,
         }));
       });

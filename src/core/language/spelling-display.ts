@@ -7,6 +7,15 @@ function aligned(parts: SpellingPart[] | undefined, token: AnnotatedToken): part
   return !!parts && parts.map(p => p.chars).join("") === token.text;
 }
 
+/** An inexpensive cache check for edited readings on identical base text.
+ * Older persisted spellings still get language, preference and alignment checks. */
+export function spellingSourceKey(tokens: AnnotatedToken[]): number {
+  const source = JSON.stringify(tokens.map(token => [token.isWord, token.phoneticToken]));
+  let key = 2166136261;
+  for (let i = 0; i < source.length; i++) key = Math.imul(key ^ source.charCodeAt(i), 16777619);
+  return key >>> 0;
+}
+
 /** Never mix stale conversions with the active annotation or reading preference. */
 export function matchingSpelling(
   annotation: Pick<AnnotatedText, "lang" | "tokens">,
@@ -17,6 +26,9 @@ export function matchingSpelling(
   if (!prepared || prepared.lang !== annotation.lang || prepared.spellingSystem !== system) return;
   if (englishReading && (!prepared.englishReading ||
       englishReadingKey(prepared.englishReading) !== englishReadingKey(englishReading))) return;
+  if (prepared.sourceKey !== undefined && prepared.sourceKey !== spellingSourceKey(annotation.tokens)) return;
+  if (prepared.fullTokens && (prepared.fullTokens.length !== annotation.tokens.length ||
+    !annotation.tokens.every((token, i) => aligned(prepared.fullTokens?.[i], token)))) return;
   if (prepared.tokens.length !== annotation.tokens.length ||
       !annotation.tokens.every((token, i) => aligned(prepared.tokens[i], token))) return;
   return prepared;

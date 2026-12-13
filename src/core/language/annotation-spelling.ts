@@ -1,3 +1,4 @@
+import { spellingSourceKey } from "./spelling-display.js";
 import type { AnnotatedText } from "../annotation/types.js";
 import { defaultEnglishReading, isCampEnglishSystem, legacyDiacriticAccents, type EnglishReading } from "./english/accents.js";
 import type { SpellingSystem } from "./spelling-systems.js";
@@ -12,6 +13,8 @@ export type SpellingPart = {
   unresolved: boolean;
 };
 export type AnnotatedSpelling = {
+  /** Optional for compatibility with previously baked annotations. */
+  sourceKey?: number;
   englishReading?: EnglishReading;
   fullTokens?: SpellingPart[][];
   lang: string;
@@ -48,7 +51,7 @@ export async function getAnnotatedSpelling(
     })),
   )));
   return {
-    lang: annotation.lang, spellingSystem, tokens,
+    lang: annotation.lang, spellingSystem, sourceKey: spellingSourceKey(annotation.tokens), tokens,
     text: tokens.map(parts => parts.map(part => part.spelling || part.chars).join(" ")).join(" "),
   };
 }

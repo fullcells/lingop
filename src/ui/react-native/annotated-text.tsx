@@ -18,9 +18,10 @@ import type {
   AnnotatedToken,
   ATokenSubMorphemes,
 } from "../../core/annotation/types.js";
-import { matchingSpelling, tokenSpellingParts } from "../../core/language/spelling-display.js";
+import { displayParts } from "../annotated-text-model.js";
+import { matchingSpelling } from "../../core/language/spelling-display.js";
 import { getTokenEnglishGloss, isVisible, phoneticPartToSpelling } from "../annotated-text-utils.js";
-import { getAnnotatedSpelling, getSpellingPartDisplay, type AnnotatedSpelling } from "../../core/language/annotation-spelling.js";
+import { getAnnotatedSpelling, type AnnotatedSpelling } from "../../core/language/annotation-spelling.js";
 import type { SpellingSystem } from "../../core/language/spelling-systems.js";
 import type { TripleDisplayState } from "../types.js";
 import { prepareAnnotatedText } from "./annotated-text-model.js";
@@ -277,7 +278,7 @@ export function AnnotatedTextView({
             {groups.map((group, groupIndex) => (
               <View key={groupIndex} style={[styles.group, layoutDirection]}>
                 {group.map(({ token, index, context, spellingVisible, gloss, emoji, emojiLoading }, tokenIndex) => {
-                  const formattedParts = tokenSpellingParts(formatted, index, token, showMainText);
+                  const formattedParts = displayParts(token, index, annotatedText.lang, formatted, showMainText);
                   const parts = formattedParts?.map(p => [p.chars, p.spelling] as [string,string]) ?? (reserveSpelling && token.isWord === 1 && token.phoneticToken?.length
                     ? token.phoneticToken : [[token.text] as [string]]);
                   const showBase = showMainText || (showSpelling !== "NEVER" && !reserveSpelling);
@@ -306,7 +307,7 @@ export function AnnotatedTextView({
                         const spelling = !showMainText && token.isWord !== 1
                           ? token.text
                           : spellingVisible && (hasReading || !showMainText)
-                            ? formattedParts?.[partIndex] ? getSpellingPartDisplay(formattedParts[partIndex]!, annotatedText.lang, showMainText, selectedSystem) : phoneticPartToSpelling(part, annotatedText.lang, showMainText)
+                            ? formattedParts?.[partIndex]?.display ?? phoneticPartToSpelling(part, annotatedText.lang, showMainText)
                             : EMPTY;
                         return (
                           <View key={partIndex} style={[styles.part, {

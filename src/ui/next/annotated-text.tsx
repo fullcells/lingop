@@ -27,8 +27,8 @@ import { browserColorEmojiFont, type SystemColorEmojiFont } from "./emoji-platfo
 import { GlossEmojiGlyphs } from "./gloss-emoji.js";
 import type { GlossEmojiOptions } from "../gloss-emoji.js";
 
-import { prepareDisplayText } from "../annotated-text-model.js";
-import { matchingSpelling, tokenSpellingParts } from "../../core/language/spelling-display.js";
+import { prepareDisplayText, displayParts, type DisplayPart } from "../annotated-text-model.js";
+import { matchingSpelling } from "../../core/language/spelling-display.js";
 import type {
   AnnotatedText,
   AnnotatedToken,
@@ -41,11 +41,8 @@ import {
   getLang,
   getLangScript,
   getMainScriptReadingGuideToken,
-  getSpellingContent,
   getAnnotatedSpelling,
-  getSpellingPartDisplay,
   type AnnotatedSpelling,
-  type SpellingPart,
   getWordExplanationsForWord,
   isLangWordSpaced,
   SpellingSystemsByLang,
@@ -309,7 +306,7 @@ export function getAnnotatedTextHTMLTableExport(
   let glossRow = "";
 
   for (const [index, token] of annotatedText.tokens.entries()) {
-    const phoneticToken = formatted?.tokens[index]?.map(part => [part.chars, part.spelling] as [string, string]) ?? token.phoneticToken ?? null;
+    const phoneticToken = (formatted?.fullTokens ?? formatted?.tokens)?.[index]?.map(part => [part.chars, part.spelling] as [string, string]) ?? token.phoneticToken ?? null;
     if (phoneticToken) {
       spellingRow += phoneticToken
         .map(([chars, spelling]) =>
@@ -380,7 +377,7 @@ type TokenSpellingAndMainViewProps = {
   showMainTextReadingGuide: boolean;
   spellingSystem: SpellingSystem | null | undefined;
   token: AnnotatedToken;
-  formattedParts?: SpellingPart[] | undefined;
+  formattedParts?: DisplayPart[] | undefined;
   tokenCoreWordOrUnknownStatus: boolean | null;
 };
 
@@ -572,7 +569,7 @@ function TokenPhoneticPartView({
   astyle: ResolvedAnnotatedTextStyle;
   lang: string;
   part: PhoneticPart | null;
-  formattedPart?: SpellingPart | undefined;
+  formattedPart?: DisplayPart | undefined;
   shouldShowSpelling: boolean;
   showMainText: boolean;
   /** `undefined` means no preferences provider is present. */
@@ -581,84 +578,9 @@ function TokenPhoneticPartView({
   mainLangFont: string | undefined;
 }): ReactNode {
   const chars = part?.[0] ?? tokenText;
-  const backendSpelling = part?.[1];
-  const isWordSpace = isLangWordSpaced(lang) === true && /^\s+$/.test(chars);
-  const formatSignature = [
-    lang,
-    chars,
-    backendSpelling ?? "",
-    spellingSystem ?? "",
-    showMainText ? "1" : "0",
-  ].join("\u0000");
-  const [formatResult, setFormatResult] = useState<{
-    signature: string;
-    value: string;
-  } | null>(null);
-  const standaloneSpelling = isWordSpace
-    ? chars
-    : part
-      ? phoneticPartToSpelling(part, lang, showMainText)
-      : visuallyEmpty;
-
-  useEffect(() => {
-    // Script word separators must survive spelling-system conversion too,
-    // especially when the spelling row is the only visible text.
-    if (formattedPart || lang.toLowerCase() === "ja" || spellingSystem === undefined || isWordSpace) return;
-    let cancelled = false;
-    const currentPart: PhoneticPart | null = part
-      ? backendSpelling === undefined
-        ? [chars]
-        : [chars, backendSpelling]
-      : null;
-    void getSpellingContent(
-      lang,
-      currentPart,
-      spellingSystem,
-      showMainText,
-    )
-      .then((value) => {
-        // If text is punctuation, use it instead. If spacing regresses, check
-        // whether this is overriding getSpellingContent's EMPTY_SPACE value.
-        // Ported from OmniAccess's 20260618 behavior.
-        const spelling =
-          !showMainText && !part && tokenText.trim().length !== 0
-            ? tokenText
-            : value;
-        if (!cancelled) {
-          setFormatResult({ signature: formatSignature, value: spelling });
-        }
-      })
-      .catch(() => {
-        // Retain backend spelling if an optional runtime converter fails.
-        if (!cancelled) {
-          setFormatResult({
-            signature: formatSignature,
-            value: standaloneSpelling,
-          });
-        }
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [
-    backendSpelling,
-    chars,
-    formattedPart,
-    formatSignature,
-    isWordSpace,
-    lang,
-    part,
-    showMainText,
-    spellingSystem,
-    standaloneSpelling,
-    tokenText,
-  ]);
-
-  const formattedSpelling = formattedPart
-    ? getSpellingPartDisplay(formattedPart, lang, showMainText, spellingSystem)
-    : formatResult?.signature === formatSignature
-      ? formatResult.value
-      : standaloneSpelling;
+  const formattedSpelling = formattedPart?.display ??
+    (part ? phoneticPartToSpelling(part, lang, showMainText)
+      : showMainText ? visuallyEmpty : tokenText);
 
   return (
     <span
@@ -1301,7 +1223,6 @@ function LoadedAnnotatedTextViewComponent({
     linearizedAText.lang,
     spellingSystem ?? "",
     englishReading ? englishReadingKey(englishReading) : "",
-    resolvedShowMainText ? "1" : "0",
   ].join("\u0000");
   const [formattedPhoneticPartsResult, setFormattedPhoneticPartsResult] =
     useState<{
@@ -1347,7 +1268,10 @@ function LoadedAnnotatedTextViewComponent({
   }, [isLoadingEmojis, onEmojiLoadStateChange]);
 
   // One contextual conversion supplies both visible ruby and exports.
-  const validPreparedSpelling = matchingSpelling(linearizedAText, preparedSpelling, spellingSystem ?? null, englishReading);
+  const validPreparedSpelling = useMemo(
+    () => matchingSpelling(linearizedAText, preparedSpelling, spellingSystem ?? null, englishReading),
+    [linearizedAText, preparedSpelling, spellingSystem, englishReading],
+  );
   // Kana can supply its own reading even without a backend phoneticToken.
   const canConvert = campEnglish || linearizedAText.containsPhonetics ||
     (linearizedAText.lang.toLowerCase() === "ja" && spellingSystem != null);
@@ -1365,6 +1289,12 @@ function LoadedAnnotatedTextViewComponent({
     formattedPhoneticPartsResult?.annotatedText === linearizedAText &&
     formattedPhoneticPartsResult.signature === spellingFormatSignature
       ? formattedPhoneticPartsResult.value : undefined);
+  // A provider-free view with no requested system preserves the raw backend
+  // spelling. Use a single contextual conversion for every explicit guide.
+  const displaySpelling = validPreparedSpelling ?? (
+    spellingSystem !== undefined || linearizedAText.lang.toLowerCase() === "ja"
+      ? formattedSpelling : undefined
+  );
   const getSpelling = useCallback(() => formattedSpelling?.text ?? null, [formattedSpelling]);
   const requestHTMLTableExport = useCallback(async () =>
     getAnnotatedTextHTMLTableExport(linearizedAText, formattedSpelling ?? await getAnnotatedSpelling(linearizedAText, spellingSystem ?? null, englishReading)),
@@ -1829,8 +1759,10 @@ function LoadedAnnotatedTextViewComponent({
                         }
                         spellingSystem={spellingSystem}
                         token={token}
-                        formattedParts={linearizedAText.lang.toLowerCase() === "ja" || campEnglish || validPreparedSpelling
-                          ? tokenSpellingParts(formattedSpelling, index, token, resolvedShowMainText) : undefined}
+                        formattedParts={token.phoneticToken?.length || validPreparedSpelling ||
+                          campEnglish || linearizedAText.lang.toLowerCase() === "ja"
+                          ? displayParts(token, index, linearizedAText.lang, displaySpelling, resolvedShowMainText)
+                          : undefined}
                         tokenCoreWordOrUnknownStatus={
                           tokensCoreWordOrUnknownStatus?.[index] ?? null
                         }

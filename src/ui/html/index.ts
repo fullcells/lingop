@@ -3,9 +3,9 @@ import type { AnnotatedSpelling } from "../../core/language/annotation-spelling.
 import type { AnnotatedText, AnnotatedToken, ATokenSubMorphemes } from "../../core/annotation/types.js";
 import type { EnglishReading } from "../../core/language/english/accents.js";
 import { getJapaneseAnnotatedSpelling } from "../../core/language/japanese-spelling.js";
-import { getSpellingPartDisplay, matchingSpelling, sourceParts, tokenSpellingParts } from "../../core/language/spelling-display.js";
+import { getSpellingPartDisplay, matchingSpelling } from "../../core/language/spelling-display.js";
 import type { SpellingSystem } from "../../core/language/spelling-systems.js";
-import { prepareDisplayText } from "../annotated-text-model.js";
+import { prepareDisplayText, staticDisplayParts } from "../annotated-text-model.js";
 import {
   getTokenEnglishGloss, inlineTokenPadding, isVisible, isWordToken, layoutAnnotatedTokensWithLineBreaks,
 } from "../annotated-text-utils.js";
@@ -92,11 +92,11 @@ function render(options: AnnotatedTextHTMLOptions, model: ReturnType<typeof prep
     if (!showMainText && showSpelling === "NEVER") return "";
     if (!isWordToken(token)) return text;
     if (!isVisible(showSpelling, hinted)) return showMainText ? text : "";
-    const parts = tokenSpellingParts(spelling, index, token, showMainText) ?? sourceParts(token);
+    const parts = staticDisplayParts(token, index, lang, spelling, showMainText);
     if (!parts.length) return text;
     return parts.map(part => {
       const chars = escapeText(part.chars.replaceAll("‿", ""));
-      const display = getSpellingPartDisplay(part, lang, showMainText, spelling?.spellingSystem);
+      const { display } = part;
       if (!showMainText) return escapeText(display || part.chars);
       if (!display.trim() || (options.kanjiOnly && lang.toLowerCase() === "ja" && !/[\p{Script=Han}々]/u.test(part.chars))) return chars;
       return "<ruby" + rubyStyle + ">" + chars + "<rt" + readingStyle + ">" + escapeText(display) + "</rt></ruby>";

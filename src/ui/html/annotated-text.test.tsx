@@ -78,6 +78,16 @@ describe("standalone annotated text", () => {
     expect(sync({ ...props, spellingSystem: null })).toContain("<rt>jyut6</rt>");
   });
 
+  it("refreshes an edited reading even if the characters and guide are unchanged", async () => {
+    const original = text([{ text: "生", isWord: 1, phoneticToken: [["生", "なま"]] }]);
+    const preparedSpelling = await getAnnotatedSpelling(original, S.JA_ROMAJI);
+    const edited = text([{ text: "生", isWord: 1, phoneticToken: [["生", "せい"]] }]);
+    expect(ruby(sync({ annotatedText: edited, preparedSpelling }))).toEqual(["sei"]);
+    const { sourceKey, ...legacy } = preparedSpelling;
+    expect(sourceKey).toBeDefined();
+    expect(ruby(sync({ annotatedText: original, preparedSpelling: legacy }))).toEqual(["nama"]);
+  });
+
   it("escapes text, readings, glosses, emoji and attributes without a DOM", () => {
     const annotatedText = text([{ text: "<&", isWord: 1, gloss: "<img>", phoneticToken: [["<&", "</rt>"]] }], 'en" onclick="x');
     const html = sync({ annotatedText, showGlossText: "ALWAYS", showGlossEmoji: "ALWAYS", getTokenEmoji: () => "<svg>",
