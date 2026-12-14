@@ -158,6 +158,7 @@ export const wordExplanationsByLang: WordExplanationsByLang = {
     "時間": `"Time" as a duration. Also a counter for "hours".`,
     "歳": `Age; also the counter for “years old.”`,
     "日": `ひ means “day” or “sun”. にち is used in dates and for Sunday on timetables.`,
+    "日間": `The reading depends on the number. 3日間 (みっかかん) means “three days”.`,
     "月": `つき means “moon” or “month”. がつ follows a month number. 月 (げつ) can mean Monday.`,
     "目": `“Eye”. After a counter, it marks position in a sequence.`,
     "番目": `Follows a number to show order, as in “first” or “second”.`,
