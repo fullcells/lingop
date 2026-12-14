@@ -66,6 +66,7 @@ export const wordExplanationsByLang: WordExplanationsByLang = {
     "が": `Marks the subject, the being that acts, exists or has a certain quality.`,
     "し": `Stem of "do" (する). Also used to list multiple facts or reasons, similar to “and” or “because.”`,
     "と": `“And” between nouns. Also marks a quote, thought, or sound. After a verb, it can mean “when” or “if.”`,
+    "や": `Links examples in a list. Other items may be included too.`,
     "の": `Links nouns to show possession or a relationship. Can turn a phrase into a noun.`,
     "れ": `Verb suffix used for passive, potential, or respectful forms.`,
     "を": `Pronounced お. Marks a direct object.`,
