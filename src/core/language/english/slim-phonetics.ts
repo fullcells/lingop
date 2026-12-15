@@ -241,7 +241,7 @@ export function alignSlimPronunciation(word: string, sounds: readonly SlimPhone[
 
 /** Converts one spelling and its CMUdict ARPAbet reading. */
 export function parseDictionaryReading(reading: string) {
-  const tokens = (reading.split("/", 1)[0] ?? "").trim().toUpperCase().split(/\s+/);
+  const tokens = reading.trim().toUpperCase().split(/\s+/);
   const sounds = tokens.map((phone) => phone.replace(/[012]$/, ""));
   if (!sounds.every((phone): phone is SlimPhone => Object.hasOwn(phones, phone))) {
     return undefined;

@@ -5,6 +5,7 @@ import {
   convertCantoJyutpingToYale,
   ilike,
 } from "../misc.js";
+import { primaryUsReading } from "./english/us-pronunciation.js";
 import { arpabetToIPA } from "./arpabet-to-ipa.js";
 import { jyutpingToIPA } from "./canto-jyutping-to-ipa.js";
 import { ipaToEnWikiRespelling } from "./ipa-to-en-wiki.js";
@@ -111,39 +112,15 @@ export async function getSpellingContent(
       }, spellingSystem, { mode: "one", accent: legacyDiacriticAccents[spellingSystem] ?? "us" });
       return result.text;
     }
-    // ARPABET - RAW DATA
+    phoneticPartSpelling = primaryUsReading(phoneticPartChars, phoneticPartSpelling);
     if (spellingSystem === SpellingSystem.EN_ARPABET_CMU) {
-      // Tidy up display.
       phoneticPartSpelling = phoneticPartSpelling.replaceAll(" ", "·");
-    }
-
-    // ARPABET => IPA-BASED FORMATS
-    if (
-      spellingSystem &&
-      [
-        SpellingSystem.EN_IPA,
-        SpellingSystem.EN_WIKI,
-      ].includes(spellingSystem)
-    ) {
-      const parts = phoneticPartSpelling.split("/");
-      const result: string[] = [];
-      for (const part of parts) {
-        // CONVERSION FROM ARPABET (Arpabet (CMU,USA) stored in spelling)
-        // i. IPA Conversion
-        let optionFormatted = arpabetToIPA(part, {
-          reduceAh0ToSchwa: true,
-        });
-        // ii. EN_WIKI Format
-        if (spellingSystem === SpellingSystem.EN_WIKI) {
-          optionFormatted = ipaToEnWikiRespelling(optionFormatted);
-        }
-        result.push(optionFormatted);
+    } else if (spellingSystem === SpellingSystem.EN_IPA || spellingSystem === SpellingSystem.EN_WIKI) {
+      phoneticPartSpelling = arpabetToIPA(phoneticPartSpelling, { reduceAh0ToSchwa: true });
+      if (spellingSystem === SpellingSystem.EN_WIKI) {
+        phoneticPartSpelling = ipaToEnWikiRespelling(phoneticPartSpelling);
       }
-      phoneticPartSpelling = result.join("/");
     }
-
-    // Display only one option (may toggle this in future).
-    phoneticPartSpelling = phoneticPartSpelling.split("/")[0] ?? "";
   }
 
   // ----------------------------------------------------------------

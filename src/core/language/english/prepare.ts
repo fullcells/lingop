@@ -5,6 +5,7 @@ import { arpabetToIPA } from "../arpabet-to-ipa.js";
 import { SpellingSystem } from "../spelling-systems.js";
 import { wordNIpaToCLDiacritics } from "../word-and-ipa-to-cl-diacritics.js";
 import { englishAccents, type EnglishAccent, type EnglishReading } from "./accents.js";
+import { primaryUsReading } from "./us-pronunciation.js";
 import { getSlimDifference } from "./slim-difference.js";
 import { ipaToSlimPronunciation } from "./slim-ipa.js";
 import { alignSlimPronunciation, parseDictionaryReading } from "./slim-phonetics.js";
@@ -52,7 +53,7 @@ export async function prepareEnglishSpelling(
       // A gloss token may span multiple words. Keep punctuation and spaces in their original positions.
       const pieces = chars.match(/[\p{L}\p{M}]+(?:['’\-][\p{L}\p{M}]+)*|[^\p{L}\p{M}]+/gu) ?? [chars];
       for (const word of pieces) {
-        const dictionary = pieces.length === 1 ? raw?.split("/")[0]?.trim() ?? "" : "";
+        const dictionary = pieces.length === 1 ? primaryUsReading(word, raw ?? "").trim() : "";
         const target = reading.mode === "one" ? reading.accent : reading.target;
         let complete: PhoneticToken = [[word]];
         let difference: PhoneticToken | undefined;
