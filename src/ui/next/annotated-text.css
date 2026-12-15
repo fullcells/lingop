@@ -254,18 +254,10 @@
   font-variation-settings: "wdth" 62.5;
 }
 
-/* Lower the hints toward short letters, leaving clearance for ascenders,
- * dots on i and j, and the tails of g, j, p, q and y in the hint itself. */
+/* Use one baseline across the line. Leave a little space between the
+ * hint's descenders and the curve, even above a dotted i or j. */
 [data-phoneme-guides="above"] .phonic-spelling {
-  padding-block-start: calc((var(--hint-drop, 4) - var(--hint-tail, 0)) * var(--guide-unit));
-}
-
-[data-phoneme-guides] [data-tall-letters] {
-  --hint-drop: 2;
-}
-
-[data-phoneme-guides] [data-hint-descender] {
-  --hint-tail: 1;
+  padding-block-start: calc(2.5 * var(--guide-unit));
 }
 
 /* Anchor the curve to the letters even when the hint borrows space. */
@@ -278,7 +270,7 @@
 }
 
 [data-phoneme-guides="above"] .phonic-spelling:not([data-empty])::after {
-  inset-block-start: calc(1em + var(--hint-drop, 4) * var(--guide-unit));
+  inset-block-start: 1.25em;
   border-block-start: max(1px, var(--guide-unit)) solid #548d77;
   border-radius: 0.25em 0.25em 0 0;
 }

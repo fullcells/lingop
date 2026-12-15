@@ -538,14 +538,10 @@ function TokenSpellingAndMainView({
   const shouldShowSpelling = isVisible(_showSpelling,
     (campPhonemes || !!l10nWordDetailHandler) && isWordUnfamiliar,
   ) && (_showSpelling !== "ALWAYS" || tokenCoreWordOrUnknownStatus !== false || showNonCoreSpelling === "ALWAYS");
-  const hints = campPhonemes && _showMainText && shouldShowSpelling
-    ? formattedParts?.filter(part => part.display.trim()) : undefined;
 
   return (
     <span
       data-camp-phonemes={campPhonemes || undefined}
-      data-tall-letters={hints?.some(part => /[A-Zbdfhijklt]/.test(part.chars)) || undefined}
-      data-hint-descender={hints?.some(part => /[gjpqy]/.test(part.display)) || undefined}
       className="token-phonics"
       data-annotation-pending={guidePending || undefined}
       style={{

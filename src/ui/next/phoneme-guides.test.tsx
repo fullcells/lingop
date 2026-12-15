@@ -51,8 +51,7 @@ describe("English Simple Phonemes in AnnotatedTextView", () => {
     const html = renderToStaticMarkup(<AnnotatedTextView annotatedText={annotation}
       preparedSpelling={preparedSpelling} astyle={{ mainTextSize: 32, spellingSize: 18, tokenPhonicsColumnGap: "4px" }} />);
     expect(html).toContain('data-phoneme-guides="above"');
-    expect(html).toContain('data-tall-letters="true"');
-    expect(html).toContain('data-hint-descender="true"');
+    expect(html).not.toMatch(/data-tall-letters|data-hint-descender/);
     expect(html.match(/data-long-hint/g)).toHaveLength(1);
     expect(html).toContain("font-size:24px");
     expect(html).not.toContain("column-gap:4px");
@@ -78,7 +77,7 @@ describe("English Simple Phonemes in AnnotatedTextView", () => {
     const hidden = renderToStaticMarkup(<AnnotatedTextView annotatedText={annotation}
       preparedSpelling={preparedSpelling} showSpelling="ON_HINT" />);
     expect(hints(hidden)).toEqual([]);
-    expect(hidden).not.toMatch(/data-long-hint|data-tall-letters|data-hint-descender/);
+    expect(hidden).not.toContain("data-long-hint");
     const diacritics = await getAnnotatedSpelling(annotation, SpellingSystem.EN_CL_DIACRITICS);
     const html = renderToStaticMarkup(<AnnotatedTextView annotatedText={annotation}
       preparedSpelling={diacritics} astyle={{ mainTextSize: 32, spellingSize: 18 }} />);

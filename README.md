@@ -2037,7 +2037,7 @@ const spelling = await getAnnotatedSpelling(annotation, SpellingSystem.EN_CL_PHO
 
 Use `{ mode: "one", accent: "us" }` for a single accent. US uses the annotation’s first dictionary reading and falls back to the US rules for missing readings. The original token retains its gloss and the prepared result keeps the full target reading in `text`.
 
-In the Next.js view, One Accent and Accent Diff keep the letters together and draw a curved guide between each visible hint and its letters. Hints use 75% of the main text size. Longer hints use condensed Noto Sans and can extend into unused space above neighboring letters. Spelling-only views retain the full-size target reading.
+In the Next.js view, One Accent and Accent Diff keep the letters together and draw a curved guide between each visible hint and its letters. Hints share a baseline across each line and use 75% of the main text size. Longer hints use condensed Noto Sans and can extend into unused space above neighboring letters. Spelling-only views retain the full-size target reading.
 
 Pass the result as `preparedSpelling` to the Next or React Native `AnnotatedTextView` for build-time/SSR formatting. Both also accept an explicit `spellingSystem`; the Next view otherwise uses existing preferences. The Phaser view accepts the same prepared model as its final constructor or `setAnnotatedText` argument. Live Next rendering, `getSpelling()`, HTML-table exports and prepared renderers share the same conversion. Duplicate ruby is hidden only in the display layer; the full pronunciation remains available for copy/export and spelling-only views.
 
