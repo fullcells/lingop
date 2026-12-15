@@ -266,12 +266,13 @@
   position: absolute;
   inset-inline: 0;
   height: calc(2 * var(--guide-unit));
+  opacity: 0.6;
   pointer-events: none;
 }
 
 [data-phoneme-guides="above"] .phonic-spelling:not([data-empty])::after {
   inset-block-start: 1.25em;
-  border-block-start: max(1px, var(--guide-unit)) solid #548d77;
+  border-block-start: max(1px, var(--guide-unit)) solid currentColor;
   border-radius: 0.25em 0.25em 0 0;
 }
 
@@ -281,6 +282,6 @@
 
 [data-phoneme-guides="below"] .phonic-spelling:not([data-empty])::after {
   inset-block-end: 1em;
-  border-block-end: max(1px, var(--guide-unit)) solid #548d77;
+  border-block-end: max(1px, var(--guide-unit)) solid currentColor;
   border-radius: 0 0 0.25em 0.25em;
 }
