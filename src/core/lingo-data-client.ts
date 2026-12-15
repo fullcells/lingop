@@ -24,9 +24,8 @@ import utilsFetchLocalization, {
 } from "./translation/fetch-localization.js";
 import { callTranslateCreateLimitedAnon } from "./translation/api-client.js";
 import { checkTransientTextLength } from "./language/transient-text-limits.js";
+import { createTransientTranslations } from "./translation/transient.js";
 import {
-  callTranslateOralToSignedLimitedAnon,
-  callTranslateSignedToOralLimitedAnon,
   type OralToSignedTranslation,
   type SignedToOralTranslation,
 } from "./translation/sign-language-api-client.js";
@@ -559,21 +558,11 @@ export function createManagedLingoDataClient({
     string,
     Promise<AnnotatedText | null>
   >();
-  const transientTranslations = new Map<string, Localization>();
-  const transientTranslationRequests = new Map<
-    string,
-    Promise<Localization | null>
-  >();
-  const oralToSignedTranslations = new Map<string, OralToSignedTranslation>();
-  const oralToSignedTranslationRequests = new Map<
-    string,
-    Promise<OralToSignedTranslation | null>
-  >();
-  const signedToOralTranslations = new Map<string, SignedToOralTranslation>();
-  const signedToOralTranslationRequests = new Map<
-    string,
-    Promise<SignedToOralTranslation | null>
-  >();
+  const transientTranslations = createTransientTranslations({
+    getAccessToken: () => resolveAccessToken({ supabaseClient: runtimeSupabaseClient }),
+    backendTarget,
+    useStagingBackend,
+  });
   const translationsCache = createTranslationCacheRef();
   const t9nCacheDatesBySC: Record<string, string> = {};
   const authState = createAuthState();
@@ -726,200 +715,6 @@ export function createManagedLingoDataClient({
       ...(backendTarget === undefined ? {} : { backendTarget }),
       ...(useStagingBackend === undefined ? {} : { useStagingBackend }),
     });
-  }
-
-  function createTransientTranslation({
-    sourceLang,
-    sourceText,
-    targetLang,
-  }: {
-    sourceLang: string;
-    sourceText: string;
-    targetLang: string;
-  }): Promise<Localization | null> {
-    const normalizedSourceLang = sourceLang.trim().toLowerCase();
-    const normalizedTargetLang = targetLang.trim().toLowerCase();
-    if (!normalizedSourceLang || !normalizedTargetLang || !sourceText.trim()) {
-      console.error(
-        "createTransientTranslation requires source and target languages and non-empty text.",
-      );
-      return Promise.resolve(null);
-    }
-    const lengthCheck = checkTransientTextLength({
-      lang: normalizedSourceLang,
-      text: sourceText,
-      kind: "input",
-    });
-    if (!lengthCheck.ok) {
-      console.error(
-        `createTransientTranslation text exceeds the input limit (${lengthCheck.exceeded}).`,
-        lengthCheck,
-      );
-      return Promise.resolve(null);
-    }
-
-    const requestKey = JSON.stringify([
-      normalizedSourceLang,
-      sourceText,
-      normalizedTargetLang,
-    ]);
-    const cachedLocalization = transientTranslations.get(requestKey);
-    if (cachedLocalization) return Promise.resolve(cachedLocalization);
-
-    const existingRequest = transientTranslationRequests.get(requestKey);
-    if (existingRequest) return existingRequest;
-
-    const request = (async (): Promise<Localization | null> => {
-      try {
-        const accessToken = await resolveAccessToken({
-          supabaseClient: runtimeSupabaseClient,
-        });
-        const generated = await callTranslateCreateLimitedAnon({
-          source_lang: normalizedSourceLang,
-          source_text: sourceText,
-          target_lang: normalizedTargetLang,
-          ...(accessToken ? { accessToken } : {}),
-          ...(backendTarget === undefined ? {} : { backendTarget }),
-          ...(useStagingBackend === undefined ? {} : { useStagingBackend }),
-        });
-        const localization: Localization = {
-          text: generated.targetText,
-          l10n_lang: normalizedTargetLang,
-          sourceContent: {
-            owner_id: null,
-            lang: normalizedSourceLang,
-            text: sourceText,
-            ref: null,
-          },
-        };
-
-        transientTranslations.set(requestKey, localization);
-        return localization;
-      } catch (error) {
-        console.error("callTranslateCreateLimitedAnon failed", error);
-        return null;
-      } finally {
-        transientTranslationRequests.delete(requestKey);
-      }
-    })();
-
-    transientTranslationRequests.set(requestKey, request);
-    return request;
-  }
-
-  function createOralToSignedTranslation({
-    sourceLang,
-    sourceText,
-    targetLang,
-  }: {
-    sourceLang: string;
-    sourceText: string;
-    targetLang: string;
-  }): Promise<OralToSignedTranslation | null> {
-    const normalizedSourceLang = sourceLang.trim().toLowerCase();
-    const normalizedTargetLang = targetLang.trim().toLowerCase();
-    if (!normalizedSourceLang || !normalizedTargetLang || !sourceText.trim()) {
-      console.error(
-        "createOralToSignedTranslation requires source and target languages and non-empty text.",
-      );
-      return Promise.resolve(null);
-    }
-
-    const requestKey = JSON.stringify([
-      normalizedSourceLang,
-      sourceText,
-      normalizedTargetLang,
-    ]);
-    const cached = oralToSignedTranslations.get(requestKey);
-    if (cached) return Promise.resolve(cached);
-    const existingRequest = oralToSignedTranslationRequests.get(requestKey);
-    if (existingRequest) return existingRequest;
-
-    const request = (async (): Promise<OralToSignedTranslation | null> => {
-      try {
-        const accessToken = await resolveAccessToken({
-          supabaseClient: runtimeSupabaseClient,
-        });
-        const translation = await callTranslateOralToSignedLimitedAnon({
-          source_lang: normalizedSourceLang,
-          source_text: sourceText,
-          target_lang: normalizedTargetLang,
-          ...(accessToken ? { accessToken } : {}),
-          ...(backendTarget === undefined ? {} : { backendTarget }),
-          ...(useStagingBackend === undefined ? {} : { useStagingBackend }),
-        });
-        oralToSignedTranslations.set(requestKey, translation);
-        return translation;
-      } catch (error) {
-        console.error("callTranslateOralToSignedLimitedAnon failed", error);
-        return null;
-      } finally {
-        oralToSignedTranslationRequests.delete(requestKey);
-      }
-    })();
-
-    oralToSignedTranslationRequests.set(requestKey, request);
-    return request;
-  }
-
-  function createSignedToOralTranslation({
-    sourceLang,
-    sourceSignWordIds,
-    targetLang,
-  }: {
-    sourceLang: string;
-    sourceSignWordIds: number[];
-    targetLang: string;
-  }): Promise<SignedToOralTranslation | null> {
-    const normalizedSourceLang = sourceLang.trim().toLowerCase();
-    const normalizedTargetLang = targetLang.trim().toLowerCase();
-    if (
-      !normalizedSourceLang ||
-      !normalizedTargetLang ||
-      sourceSignWordIds.length === 0 ||
-      !sourceSignWordIds.every((id) => Number.isSafeInteger(id) && id > 0)
-    ) {
-      console.error(
-        "createSignedToOralTranslation requires source and target languages and positive SignWord IDs.",
-      );
-      return Promise.resolve(null);
-    }
-
-    const requestKey = JSON.stringify([
-      normalizedSourceLang,
-      sourceSignWordIds,
-      normalizedTargetLang,
-    ]);
-    const cached = signedToOralTranslations.get(requestKey);
-    if (cached) return Promise.resolve(cached);
-    const existingRequest = signedToOralTranslationRequests.get(requestKey);
-    if (existingRequest) return existingRequest;
-
-    const request = (async (): Promise<SignedToOralTranslation | null> => {
-      try {
-        const accessToken = await resolveAccessToken({
-          supabaseClient: runtimeSupabaseClient,
-        });
-        const translation = await callTranslateSignedToOralLimitedAnon({
-          source_lang: normalizedSourceLang,
-          source_signword_ids: sourceSignWordIds,
-          target_lang: normalizedTargetLang,
-          ...(accessToken ? { accessToken } : {}),
-          ...(backendTarget === undefined ? {} : { backendTarget }),
-          ...(useStagingBackend === undefined ? {} : { useStagingBackend }),
-        });
-        signedToOralTranslations.set(requestKey, translation);
-        return translation;
-      } catch (error) {
-        console.error("callTranslateSignedToOralLimitedAnon failed", error);
-        return null;
-      } finally {
-        signedToOralTranslationRequests.delete(requestKey);
-      }
-    })();
-
-    signedToOralTranslationRequests.set(requestKey, request);
-    return request;
   }
 
   function updateTranslationsCaches(sbTranslationRows: TranslationRow[]): void {
@@ -1456,9 +1251,7 @@ export function createManagedLingoDataClient({
     translationsCache,
     t9nCacheDatesBySC,
     fetchLocalization,
-    createTransientTranslation,
-    createOralToSignedTranslation,
-    createSignedToOralTranslation,
+    ...transientTranslations,
     updateTranslationsCaches,
     getT9nCacheDateBySC,
     _updateT9nCacheDatesBySCs,

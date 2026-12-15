@@ -758,6 +758,27 @@ describe("createLingoDataClient", () => {
     expect(fetchImpl).toHaveBeenCalledTimes(1);
   });
 
+  it("retries failed translations and keeps successful results local to each client", async () => {
+    const error = new Error("offline");
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    const fetchImpl = vi.fn(async () => Response.json({ target_text: "tea", translator: "test" }))
+      .mockRejectedValueOnce(error);
+    vi.stubGlobal("fetch", fetchImpl);
+    const input = { sourceLang: "fr", sourceText: "thé", targetLang: "en" };
+    const client = createLingoDataClient();
+    try {
+      await expect(client.createTransientTranslation(input)).resolves.toBeNull();
+      expect(log).toHaveBeenCalledWith("callTranslateCreateLimitedAnon failed", error);
+      const success = await client.createTransientTranslation(input);
+      expect(success?.text).toBe("tea");
+      await expect(client.createTransientTranslation(input)).resolves.toBe(success);
+      await expect(createLingoDataClient().createTransientTranslation(input)).resolves.toEqual(success);
+      expect(fetchImpl).toHaveBeenCalledTimes(3);
+    } finally {
+      log.mockRestore();
+    }
+  });
+
   it("creates anonymous Oral-to-Signed and Signed-to-Oral translations through the shared endpoint", async () => {
     const fetchImpl = vi.fn(async (_input: string, init: { body: string }) => {
       const body = JSON.parse(init.body) as Record<string, unknown>;
@@ -815,27 +836,23 @@ describe("createLingoDataClient", () => {
     vi.stubGlobal("fetch", fetchImpl);
     const client = createLingoDataClient();
 
-    await expect(
-      client.createOralToSignedTranslation({
-        sourceLang: "EN",
-        sourceText: "tea",
-        targetLang: "JSL",
-      }),
-    ).resolves.toMatchObject({
+    const oral = { sourceLang: "EN", sourceText: "tea", targetLang: "JSL" };
+    const signed = { sourceLang: "JSL", sourceSignWordIds: [101], targetLang: "EN" };
+    const toSigned = client.createOralToSignedTranslation(oral);
+    const toOral = client.createSignedToOralTranslation(signed);
+    expect(client.createOralToSignedTranslation({ ...oral, sourceLang: " en " })).toBe(toSigned);
+    expect(client.createSignedToOralTranslation({ ...signed, sourceSignWordIds: [101] })).toBe(toOral);
+    await expect(toSigned).resolves.toMatchObject({
       direction: "oral-to-signed",
       targetLang: "jsl",
       signWordIds: [101],
     });
-    await expect(
-      client.createSignedToOralTranslation({
-        sourceLang: "JSL",
-        sourceSignWordIds: [101],
-        targetLang: "EN",
-      }),
-    ).resolves.toMatchObject({
+    await expect(toOral).resolves.toMatchObject({
       direction: "signed-to-oral",
       targetText: "tea",
     });
+    await expect(client.createOralToSignedTranslation(oral)).resolves.toBe(await toSigned);
+    await expect(client.createSignedToOralTranslation(signed)).resolves.toBe(await toOral);
 
     expect(fetchImpl).toHaveBeenCalledTimes(2);
     for (const [url, init] of fetchImpl.mock.calls) {

@@ -811,7 +811,7 @@ async function generateEmojiFromRowsUncached(
     const { wordSense, annotations } = splitTrailingGlossAnnotations(slashGroup);
 
     // 2. STANDARD GENERATE EMOJI ON WORD_SENSE
-    const wordSenseEmoji = await generateEmoji_standard2(
+    const wordSenseEmoji = await generatePhraseEmoji(
       wordSense,
       cachedEmojisData,
       isNotCoreWord,
@@ -829,7 +829,7 @@ async function generateEmojiFromRowsUncached(
         );
         if (exactMatch) trace?.(part, `${bracket}${part}${bracket === "[" ? "]" : ")"}`, exactMatch, "annotation");
         emojis.push(exactMatch?.emoji ??
-          (await generateEmoji_standard2(part, cachedEmojisData, isNotCoreWord, trace)));
+          (await generatePhraseEmoji(part, cachedEmojisData, isNotCoreWord, trace)));
       }
       annotationPrints.push(
         `${bracket}${emojis.join(",")}${bracket === "[" ? "]" : ")"}`,
@@ -882,57 +882,7 @@ function splitTrailingGlossAnnotations(gloss: string): {
   return { wordSense, annotations };
 }
 
-// 2. `generateEmoji_standard` is typically Run after splitting gloss by " / " and "[explicitations]"
-// - "generateEmoji_standard" can be deprecated shortly after generateEmoji_standard2 (LLM code) has proven itself - 20260413 // generateEmoji_standard2 is same as generateEmoji_standard - except it prioritizes splits in a recursive traversal to find exactMatches. (e.g. to better handle "dad's older-brother")
-async function generateEmoji_standard(
-  en_gloss: string,
-  cachedEmojisData: EmojiRow[],
-  isNotCoreWord: IsNotCoreWord,
-): Promise<string> {
-  // 1. EXACT-MATCH SEARCH FOR GLOSS (e.g. "thank you")
-  // - (this is actually also checked in Lemma search below, but we're bringing it up here in case it's faster)
-  const exact_match = findCaseInsensitiveEmojiRowMatch(en_gloss, cachedEmojisData);
-  if (exact_match) return exact_match.emoji;
-
-  // 2. REPLACE FANCY DELIMS (like -,:,.,+,etc.) AND FIND EXACT MATCHES
-  const en_gloss_normDelims: string = en_gloss.replace(/[\-:.+_]+/g, " ");
-  const matchOnNormDelims = findCaseInsensitiveEmojiRowMatch(
-    en_gloss_normDelims,
-    cachedEmojisData,
-  );
-  if (matchOnNormDelims) return matchOnNormDelims.emoji;
-
-  // 3. BREAK DOWN EN_GLOSS_PHRASE INTO EN_GLOSS_WORDS - EMOJIFY EACH
-  const en_gloss_words: string[] = en_gloss.split(/[\s\-:.+_;]+/); // TODO: UPDATE THIS so that the split is done without "-" first, before trying again with a split based on "-"
-  const en_gloss_words_emojis: (string | null)[] = [];
-  // - First pass: check if ANY word is a core word
-  let has_any_core_word = false;
-  for (const en_word of en_gloss_words) {
-    if (!(await isNotCoreWord("en", en_word))) {
-      has_any_core_word = true;
-      break;
-    }
-  }
-  // - Second pass: generate emojis with appropriate logic
-  for (const en_word of en_gloss_words) {
-    const is_core_word = !(await isNotCoreWord("en", en_word));
-    if (has_any_core_word && !is_core_word) {
-      // If phrase has core words and this word is NOT core, use blank space - e.g. "on A plate", "A game", "on THE",
-      en_gloss_words_emojis.push("\u2007"); // An explicit white-space so that it occupies space and is not compressed in html (as normal spaces are) // x. \u3164 (Hangul Filler - also shows depending on font)  x. \u2800 (Braille White Space - will still display something depending on font)
-    } else {
-      // Otherwise, generate emoji normally
-      const word_emoji: string | null = generateEmoji_fromWord(en_word, cachedEmojisData);
-      en_gloss_words_emojis.push(word_emoji);
-    }
-  }
-
-  const en_gloss_phrase_emojified: string = en_gloss_words_emojis
-    .filter(Boolean)
-    .join(" ");
-  return en_gloss_phrase_emojified;
-}
-
-async function generateEmoji_standard2(
+async function generatePhraseEmoji(
   en_gloss: string,
   rows: EmojiRow[],
   isNotCoreWord: IsNotCoreWord,
@@ -942,7 +892,7 @@ async function generateEmoji_standard2(
    * - Progress through levels of splits: Nothing, then: space -> [:.+_;] -> '-' (hyphen last)
    * - Try the stored spelling, then join hyphenated words, then replace delimiters with spaces
    * - Before splitting spaces, consume the longest stored phrase at each position
-   * - When a piece can’t split further: fall back to generateEmoji_fromWord
+   * - When a piece can’t split further, fall back to generateWordEmoji.
    */
 
   const exactRow = (s: string): EmojiRowMatch | undefined => {
@@ -1048,7 +998,7 @@ async function generateEmoji_standard2(
       // If phrase has core words, hide non-core words via visible whitespace
       if (hasCore && !(await isCore(a.word))) return "\u2007";
       // Otherwise generate emoji from word (or empty string if null)
-      return generateEmoji_fromWord(a.word, rows, atomTrace) ?? "";
+      return generateWordEmoji(a.word, rows, atomTrace) ?? "";
     }),
   );
   if (trace) atomMatches!.forEach(matches => matches.forEach(match => trace(...match)));
@@ -1062,151 +1012,103 @@ async function generateEmoji_standard2(
   }).join(" ").replaceAll("  ", " ");
 }
 
-// 3. `generateEmoji_fromWord` is run after splitting gloss by 'spaces'.
-function generateEmoji_fromWord(
-  enWord: string,
-  cachedEmojisData: EmojiRow[],
-  trace?: EmojiTraceSink,
-): string | null {
-  // 1. EXACT-MATCH SEARCH
-  const exact_match = findCaseInsensitiveEmojiRowMatch(enWord, cachedEmojisData);
-  if (exact_match) { trace?.(enWord, enWord, exact_match, "exact"); return exact_match.emoji; }
-
-  // 20251218: NOTE: Compared to the BE version of 'emojify.ts'. `generateEmoji_fromWord` has now been drastically updated so that AFFIX Catching is up in generateEmoji_fromWord, and Morpheme lemmatization is drastically simplified.
-
-  // 2A. ["…ING"] AFFIX CATCHING
-  if (enWord.toUpperCase().endsWith("ING")) {
-    const enWordPrefix: string = enWord.toUpperCase().replace(/ING$/, ""); // HIDING→HID, SWIMMING→SWIMM
-    const ingRow = findCaseInsensitiveEmojiRowMatch("-ING", cachedEmojisData);
-    const _ingEmoji = ingRow?.emoji ?? "";
-    // A. Check for exact match with split 'prefix -suffix'
-    const word__ing: string = enWordPrefix + " -ing";
-    const exact_match = findCaseInsensitiveEmojiRowMatch(word__ing, cachedEmojisData);
-    if (exact_match) { trace?.(enWord, word__ing, exact_match, "affix"); return exact_match.emoji; }
-
-    // B. Split up so we emojify {baseWord} + "-ing" separately.
-    const hasDouble = /([A-Z])\1$/.test(enWordPrefix); // True for e.g. SWIMM, RUNN
-    const dedup = hasDouble ? enWordPrefix.slice(0, -1) : ""; // SWIMM→SWIM, RUNN→RUN
-    const index = getEmojiRowIndex(cachedEmojisData);
-    const verb = getMorphemeStringsForEnWord(enWord.toLowerCase()).verb.toUpperCase();
-    // Known verbs handle short stems (going -> go). Don't guess thing -> the.
-    const row = verb !== enWord.toUpperCase() ? index.get(verb)
-      : enWordPrefix.length < 3 ? undefined
-      : index.get(enWordPrefix) ?? index.get(enWordPrefix + "E") ?? (hasDouble ? index.get(dedup) : undefined);
-    if (row) {
-      trace?.(enWord, row.en_gloss, row, "affix");
-      if (ingRow && _ingEmoji) trace?.(enWord, "-ING", ingRow, "affix");
-      return row.emoji + _ingEmoji;
-    }
-  }
-  // 2B. ["…'S"] AFFIX CATCHING
-  if (enWord.toUpperCase().endsWith("'S")) {
-    const enWordPrefix: string = enWord.toUpperCase().replace(/\'S$/, ""); // ~
-    const __sEmoji: string =
-      findCaseInsensitiveEmojiRowMatch("'S", cachedEmojisData)?.emoji ?? "";
-    void __sEmoji;
-    // A. Check for exact base match of prefix
-    const exact_match = findCaseInsensitiveEmojiRowMatch(enWordPrefix, cachedEmojisData);
-    if (exact_match) { trace?.(enWord, enWordPrefix, exact_match, "affix"); return exact_match.emoji; } // Possessive suffix is intentionally not emitted.
-  }
-  // 2C. ["…SIDE"]
-  if (enWord.toUpperCase().endsWith("SIDE")) {
-    const enWordPrefix: string = enWord.toUpperCase().replace(/SIDE$/, "");
-    const suffixRow = findCaseInsensitiveEmojiRowMatch("-SIDE", cachedEmojisData);
-    const _suffixEmoji = suffixRow?.emoji ?? "";
-    // A. Check for exact match with split 'prefix -suffix'
-    const exact_split_match = findCaseInsensitiveEmojiRowMatch(
-      enWordPrefix + " -SIDE",
-      cachedEmojisData,
-    );
-    if (exact_split_match) { trace?.(enWord, enWordPrefix + " -SIDE", exact_split_match, "affix"); return exact_split_match.emoji; }
-    // B. Search for exact prefix match
-    const exact_prefix_match = findCaseInsensitiveEmojiRowMatch(
-      enWordPrefix,
-      cachedEmojisData,
-    );
-    if (exact_prefix_match) {
-      trace?.(enWord, enWordPrefix, exact_prefix_match, "affix");
-      if (suffixRow && _suffixEmoji) trace?.(enWord, "-SIDE", suffixRow, "affix");
-      return exact_prefix_match.emoji + _suffixEmoji;
-    }
-  }
-  // 2D. ["…?"]
-  if (enWord.endsWith("?")) {
-    const enWordPrefix: string = enWord.slice(0, -1); // Remove the "?"
-    const suffixRow = findCaseInsensitiveEmojiRowMatch("-?", cachedEmojisData);
-    const _suffixEmoji = suffixRow?.emoji ?? "";
-    // A. Check for exact match with split 'prefix -suffix'
-    const exact_split_match = findCaseInsensitiveEmojiRowMatch(
-      enWordPrefix + " ?",
-      cachedEmojisData,
-    );
-    if (exact_split_match) { trace?.(enWord, enWordPrefix + " ?", exact_split_match, "affix"); return exact_split_match.emoji; }
-    // B. Search for exact prefix match
-    const exact_prefix_match = findCaseInsensitiveEmojiRowMatch(
-      enWordPrefix,
-      cachedEmojisData,
-    );
-    if (exact_prefix_match) {
-      trace?.(enWord, enWordPrefix, exact_prefix_match, "affix");
-      if (suffixRow && _suffixEmoji) trace?.(enWord, "-?", suffixRow, "affix");
-      return exact_prefix_match.emoji + _suffixEmoji;
-    }
-  }
-  // 2E. ["…LY"]
-  if (enWord.toUpperCase().endsWith("LY")) {
-    const enWordPrefix: string = enWord.toUpperCase().replace(/LY$/, "");
-    // B. Search for exact prefix match
-    const exact_prefix_match = findCaseInsensitiveEmojiRowMatch(
-      enWordPrefix,
-      cachedEmojisData,
-    );
-    if (exact_prefix_match) { trace?.(enWord, enWordPrefix, exact_prefix_match, "affix"); return `【${exact_prefix_match.emoji}】`; }
-  }
-  // 2E. ["-…"] (e.g. ["fly","-over"])
-  if (enWord.startsWith("-")) {
-    const enWordMain: string = enWord.slice(1);
-    // A. Check for exact base match
-    const exact_match = findCaseInsensitiveEmojiRowMatch(enWordMain, cachedEmojisData);
-    if (exact_match) { trace?.(enWord, enWordMain, exact_match, "affix"); return exact_match.emoji; }
-  }
-  // 2F. ["(…)"]
-  if (enWord.startsWith("(") && enWord.endsWith(")")) {
-    const enWordMain: string = enWord.slice(1, -1);
-    // A. Check for exact base match
-    const exact_match = findCaseInsensitiveEmojiRowMatch(enWordMain, cachedEmojisData);
-    if (exact_match) { trace?.(enWord, enWordMain, exact_match, "affix"); return `(${exact_match.emoji})`; }
+function generateWordEmoji(word: string, rows: EmojiRow[], trace?: EmojiTraceSink): string | null {
+  const exact = findCaseInsensitiveEmojiRowMatch(word, rows);
+  if (exact) {
+    trace?.(word, word, exact, "exact");
+    return exact.emoji;
   }
 
-  // 3. Fallback on Matches on LEMMAS.
-  // Extract possible lemma forms for a given word (that aren't the same as enWord)
+  const affix = matchAffixedWord(word, rows, trace);
+  if (affix !== undefined) return affix;
+
+  // Try the shortest dictionary lemma first, then explicit adjective families.
   const posKeys: (keyof MorphemeStringsByPos)[] = ["noun", "verb", "adjective"];
-  let morphemes: MorphemeStringsByPos = getMorphemeStringsForEnWord(enWord);
-  // - Try LowerCase if no lemmaCandidates found
-  if (
-    enWord !== enWord.toLowerCase() &&
-    posKeys.every((key) => ilike(morphemes[key], enWord))
-  ) {
-    morphemes = getMorphemeStringsForEnWord(enWord.toLowerCase());
+  let morphemes = getMorphemeStringsForEnWord(word);
+  if (word !== word.toLowerCase() && posKeys.every(key => ilike(morphemes[key], word))) {
+    morphemes = getMorphemeStringsForEnWord(word.toLowerCase());
   }
-  // - Filter out if it's the same word
-  const lemmaCandidates: string[] = posKeys
-    .map((p) => morphemes[p])
-    .filter((lemma) => lemma && !ilike(lemma, enWord))
-    .sort((a, b) => a.length - b.length); // - Sort, so the shortest lemma comes first (for priority)
+  const candidates = posKeys
+    .map(key => morphemes[key])
+    .filter(lemma => lemma && !ilike(lemma, word))
+    .sort((a, b) => a.length - b.length);
 
-  // Tries to find a lemma or morpheme-string match in the emoji cache. Returns joined emoji string or null.
-  for (const lemma of lemmaCandidates) {
-    const match: EmojiRow | undefined = findCaseInsensitiveEmojiRowMatch(
-      lemma.toUpperCase(),
-      cachedEmojisData,
-    );
-    if (match) { trace?.(enWord, lemma.toUpperCase(), match, "lemma"); return match.emoji; }
+  for (const lemma of candidates) {
+    const lookup = lemma.toUpperCase();
+    const match = findCaseInsensitiveEmojiRowMatch(lookup, rows);
+    if (match) {
+      trace?.(word, lookup, match, "lemma");
+      return match.emoji;
+    }
   }
-  const base = emojiAdjectiveBases[enWord.toUpperCase()];
-  const derived = base ? getEmojiRowIndex(cachedEmojisData).get(base) : undefined;
-  if (derived) { trace?.(enWord, base!, derived, "lemma"); return derived.emoji; }
-  return null;
+  const base = emojiAdjectiveBases[word.toUpperCase()];
+  if (!base) return null;
+  const derived = getEmojiRowIndex(rows).get(base);
+  if (!derived) return null;
+  trace?.(word, base, derived, "lemma");
+  return derived.emoji;
+}
+
+function matchAffixedWord(word: string, rows: EmojiRow[], trace?: EmojiTraceSink): string | undefined {
+  const upper = word.toUpperCase();
+
+  // An empty emoji is still a match. Only undefined continues the search.
+  function lookup(key: string): string | undefined {
+    const row = findCaseInsensitiveEmojiRowMatch(key, rows);
+    if (row) trace?.(word, key, row, "affix");
+    return row?.emoji;
+  }
+
+  function appendSuffix(emoji: string, suffix: string): string {
+    const row = findCaseInsensitiveEmojiRowMatch(suffix, rows);
+    if (row?.emoji) trace?.(word, suffix, row, "affix");
+    return emoji + (row?.emoji ?? "");
+  }
+
+  if (upper.endsWith("ING")) {
+    const prefix = upper.slice(0, -3);
+    const combined = lookup(prefix + " -ing");
+    if (combined !== undefined) return combined;
+    const stem = findIngStem(word, prefix, rows);
+    if (stem) {
+      trace?.(word, stem.en_gloss, stem, "affix");
+      return appendSuffix(stem.emoji, "-ING");
+    }
+  }
+  if (upper.endsWith("'S")) {
+    // Possessives use only the base word.
+    const base = lookup(upper.slice(0, -2));
+    if (base !== undefined) return base;
+  }
+  if (upper.endsWith("SIDE") || word.endsWith("?")) {
+    // Prefer a combined entry such as "DOG -SIDE" or "dog ?".
+    const question = word.endsWith("?");
+    const prefix = question ? word.slice(0, -1) : upper.slice(0, -4);
+    const combined = lookup(prefix + (question ? " ?" : " -SIDE"));
+    if (combined !== undefined) return combined;
+    const base = lookup(prefix);
+    if (base !== undefined) return appendSuffix(base, question ? "-?" : "-SIDE");
+  }
+  if (upper.endsWith("LY")) {
+    const base = lookup(upper.slice(0, -2));
+    if (base !== undefined) return `【${base}】`;
+  }
+  if (word.startsWith("-")) return lookup(word.slice(1));
+  if (word.startsWith("(") && word.endsWith(")")) {
+    const base = lookup(word.slice(1, -1));
+    if (base !== undefined) return `(${base})`;
+  }
+}
+
+function findIngStem(word: string, prefix: string, rows: EmojiRow[]): EmojiRow | undefined {
+  const index = getEmojiRowIndex(rows);
+  const verb = getMorphemeStringsForEnWord(word.toLowerCase()).verb.toUpperCase();
+  // Known verbs handle short stems (going → go). Don't guess thing → the.
+  if (verb !== word.toUpperCase()) return index.get(verb);
+  if (prefix.length < 3) return undefined;
+  const doubled = /([A-Z])\1$/.test(prefix);
+  return index.get(prefix) ?? index.get(prefix + "E") ??
+    (doubled ? index.get(prefix.slice(0, -1)) : undefined);
 }
 
 /** Change only a phrase/compound's final word; never search substrings or
@@ -1324,5 +1226,3 @@ function isEmojiRow(row: unknown): row is EmojiRow {
   const candidate = row as Partial<EmojiRow>;
   return typeof candidate.emoji === "string" && typeof candidate.en_gloss === "string";
 }
-
-void generateEmoji_standard;

@@ -100,6 +100,20 @@ describe("opt-in emoji provenance", () => {
     expect((await traceEmojiFromRows("unknowning", rows)).matches).toEqual([]);
   });
 
+  it.each([
+    ["dogside", "DOG -SIDE", "DOG", "-SIDE"],
+    ["dog?", "dog ?", "dog", "-?"],
+  ])("prefers a combined row for %s and otherwise traces only the suffixes used", async (word, combined, prefix, suffix) => {
+    const joined = { en_gloss: combined, emoji: "🐾" };
+    const result = await traceEmojiFromRows(word, [...rows, joined]);
+    expect(result.emoji).toBe(joined.emoji);
+    expect(result.matches.map(match => match.lookup)).toEqual([combined]);
+    const split = await traceEmojiFromRows(word, rows);
+    expect(split.matches.map(match => match.lookup)).toEqual([prefix, suffix]);
+    const empty = await traceEmojiFromRows(word, [rows[3]!, { en_gloss: suffix, emoji: "" }]);
+    expect(empty.matches.map(match => match.lookup)).toEqual([prefix]);
+  });
+
   it("preserves duplicate precedence, repeated uses, and caller-owned rows", async () => {
     const original = structuredClone(rows);
     const result = await traceEmojiFromRows("good good", [rows[0]!, { id: 22, en_gloss: " good ", emoji: "❌" }, rows[0]!]);

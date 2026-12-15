@@ -505,13 +505,7 @@ async function getAudioMetaRow({
   contentContext,
   ref,
   ...options
-}: {
-  text: string;
-  lang: string;
-  voice: SpeechSynthTTSVoice;
-  contentContext?: ContentContext | undefined;
-  ref?: ContentReference | undefined;
-} & SpeechSynthTTSOptions): Promise<AudioMetaRow | null> {
+}: AudioMetaRequestDetails & SpeechSynthTTSOptions): Promise<AudioMetaRow | null> {
   const request = { text, lang, voice, contentContext, ref };
   const requestKey = getAudioMetaRequestKey(request, options);
   const cached = audioMetaCache.get(requestKey);
@@ -524,10 +518,7 @@ async function getAudioMetaRow({
   const inFlight = audioMetaInFlight.get(requestKey);
   if (inFlight) return inFlight;
 
-  const resolutionPromise = resolveAudioMetaRow({
-    ...request,
-    ...options,
-  }).catch((error: unknown) => {
+  const resolutionPromise = resolveAudioMetaRow(request, options).catch((error: unknown) => {
     console.error("Audio metadata resolution threw an unexpected error.", {
       request,
       error,
@@ -547,21 +538,30 @@ async function getAudioMetaRow({
   }
 }
 
-async function resolveAudioMetaRow({
-  text,
-  lang,
-  voice,
-  contentContext,
-  ref,
-  ...options
-}: {
-  text: string;
-  lang: string;
-  voice: SpeechSynthTTSVoice;
-  contentContext?: ContentContext | undefined;
-  ref?: ContentReference | undefined;
-} & SpeechSynthTTSOptions): Promise<AudioMetaRow | null> {
-  // INPUT - For Creating Speech - Only used if Creation required.
+async function resolveAudioMetaRow(
+  request: AudioMetaRequestDetails,
+  options: SpeechSynthTTSOptions,
+): Promise<AudioMetaRow | null> {
+  const { text, lang, voice, contentContext, ref } = request;
+
+  async function post(
+    path: string,
+    body: object,
+    headers: Record<string, string> = {},
+  ): Promise<AudioMetaRow | null> {
+    const endpoint = `${getBEApiBaseUrl(options)}/api/${path}`;
+    const response = await getFetch(options.fetchImpl)(endpoint, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", ...headers },
+      body: JSON.stringify(body),
+    });
+    if (!response.ok) {
+      await logAudioMetaResponseFailure({ endpoint, response, request });
+      return null;
+    }
+    return parseAudioMetaResponse({ endpoint, response, request });
+  }
+
   const createSpeechInput: APICreateSpeechInput = {
     lang,
     text_for_db: text,
@@ -572,160 +572,49 @@ async function resolveAudioMetaRow({
     voice_prompt: null,
   };
 
-  // - LIMITED_TEMP_ANON
-  if (contentContext == "LIMITED_TEMP_ANON") {
-    // 0. Check Cache for Speech - match_on[text, voice_id]
-    // 1. Skip Fetching
-    // 2. Create Limited Anon Speech
-    const apiBaseUrl = getBEApiBaseUrl(options);
-    const endpoint = `${apiBaseUrl}/api/speech-create-limited-anon`;
-    const res2 = await getFetch(options.fetchImpl)(endpoint, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(createSpeechInput),
-    });
-    if (!res2.ok) {
-      await logAudioMetaResponseFailure({
-        endpoint,
-        response: res2,
-        request: { text, lang, contentContext, ref, voice },
-      });
-      return null;
-    }
-    // Cache AudioMeta and Return
-    const createdAudioMeta = await parseAudioMetaResponse({
-      endpoint,
-      response: res2,
-      request: { text, lang, contentContext, ref, voice },
-    });
-    if (!createdAudioMeta) return null;
-    return createdAudioMeta;
+  if (contentContext === "LIMITED_TEMP_ANON") {
+    return post("speech-create-limited-anon", createSpeechInput);
   }
 
-  // - MEMBER_CONTENT
-  if (contentContext == "MEMBER_CONTENT") {
-    // 0. Check Cache for Speech - match_on[text, voice_id]
+  if (contentContext === "PUBLIC_CONTENT") {
+    if (!ref) {
+      console.error("Audio metadata resolution requires a ref for PUBLIC_CONTENT.", { request });
+      return null;
+    }
+    return post("speech-get-public", { ref, lang, synth_voice: voice, file_text: text });
+  }
 
-    const runtimeSupabaseClient = asSupabaseRuntimeClient(
-      options.supabaseClient,
-    );
-    if (!runtimeSupabaseClient) {
-      console.error(
-        "Audio metadata resolution requires a Supabase client for MEMBER_CONTENT.",
-        {
-          request: { text, lang, contentContext, ref, voice },
-        },
-      );
+  if (contentContext === "MEMBER_CONTENT") {
+    const client = asSupabaseRuntimeClient(options.supabaseClient);
+    if (!client) {
+      console.error("Audio metadata resolution requires a Supabase client for MEMBER_CONTENT.", { request });
+      return null;
+    }
+    const userID = (await client.auth?.getUser?.())?.data.user?.id;
+    if (!userID) {
+      console.error("Audio metadata resolution could not retrieve the Supabase user ID.", { request });
       return null;
     }
 
-    // 1. Fetch Speech (for Member)
-    const supabaseUserID =
-      (await runtimeSupabaseClient.auth?.getUser?.())?.data.user?.id ?? null;
-    if (!supabaseUserID) {
-      console.error(
-        "Audio metadata resolution could not retrieve the Supabase user ID.",
-        {
-          request: { text, lang, contentContext, ref, voice },
-        },
-      );
-      return null;
-    }
-    const fetchedSpeech = await fetchSpeech({
+    // Reuse a member's existing recording before requesting a new one.
+    const existing = await fetchSpeech({
       lang,
       ref,
       text,
       voice_id: voice.voice_id,
       match_on: ["text", "voice_id"],
-      supabase: runtimeSupabaseClient,
-      owner_id: supabaseUserID,
+      supabase: client,
+      owner_id: userID,
     });
-    if (fetchedSpeech) return fetchedSpeech;
+    if (existing) return existing;
 
-    // 2. Create Speech (direct BE Call)
-    const session = await runtimeSupabaseClient.auth?.getSession?.();
-    const accessToken = session?.data.session?.access_token;
-    const fetchUrl = `${getBEApiBaseUrl(options)}/api/create-speech`;
-    const response = await getFetch(options.fetchImpl)(fetchUrl, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${accessToken}`,
-      },
-      body: JSON.stringify(createSpeechInput),
+    const session = await client.auth?.getSession?.();
+    return post("create-speech", createSpeechInput, {
+      Authorization: `Bearer ${session?.data.session?.access_token}`,
     });
-    if (!response.ok) {
-      await logAudioMetaResponseFailure({
-        endpoint: fetchUrl,
-        response,
-        request: { text, lang, contentContext, ref, voice },
-      });
-      return null;
-    }
-    // Cache AudioMeta and Return
-    const createdAudioMeta = await parseAudioMetaResponse({
-      endpoint: fetchUrl,
-      response,
-      request: { text, lang, contentContext, ref, voice },
-    });
-    if (!createdAudioMeta) return null;
-    return createdAudioMeta;
   }
 
-  // - PUBLIC_CONTENT
-  if (contentContext == "PUBLIC_CONTENT") {
-    // <- must provide REF
-    if (!ref) {
-      console.error(
-        "Audio metadata resolution requires a ref for PUBLIC_CONTENT.",
-        {
-          request: { text, lang, contentContext, ref, voice },
-        },
-      );
-      return null;
-    }
-    // 0. Check Cache for Speech - match_on[ref]
-    // console.log('__getAudioMetaRow: PublicContent: No Match Found: ', ref, lang, text, audioMetaCache);
-
-    // 1. Fetch Public Speech // Future: Can Fetch Multiple from FE first with PUBLIC_DATA_HOLDER_ID
-    // 2. Get/Gen Public Speech (can only accept ref - in case it needs to create)
-    const getPublicSpeechInput = {
-      ref, // <- for t9ns, this is commonly a ref to db=>sb.translation, rather than to an explicit file
-      lang,
-      synth_voice: voice,
-      file_text: text, // <- only relevant if ref is a "file"
-    };
-    const apiBaseUrl = getBEApiBaseUrl(options);
-    const endpoint = `${apiBaseUrl}/api/speech-get-public`;
-    const res2 = await getFetch(options.fetchImpl)(endpoint, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(getPublicSpeechInput),
-    });
-    if (!res2.ok) {
-      await logAudioMetaResponseFailure({
-        endpoint,
-        response: res2,
-        request: { text, lang, contentContext, ref, voice },
-      });
-      return null;
-    }
-    // Cache AudioMeta and Return
-    const publicAudioMeta = await parseAudioMetaResponse({
-      endpoint,
-      response: res2,
-      request: { text, lang, contentContext, ref, voice },
-    });
-    if (!publicAudioMeta) return null;
-    return publicAudioMeta;
-  }
-
-  console.error(
-    "Audio metadata resolution received an unsupported contentContext.",
-    {
-      request: { text, lang, contentContext, ref, voice },
-    },
-  );
+  console.error("Audio metadata resolution received an unsupported contentContext.", { request });
   return null;
 }
 
