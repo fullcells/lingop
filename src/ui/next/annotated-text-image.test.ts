@@ -65,6 +65,37 @@ describe("annotated text image export", () => {
     expect(clone.remove).toHaveBeenCalledOnce();
   });
 
+  it("keeps compact hints on the text baseline at the requested PNG scale", async () => {
+    const context = { scale: vi.fn(), fillText: vi.fn() };
+    const canvas = { style: { cssText: "" }, getContext: () => context };
+    const anchor = { style: { cssText: "" }, appendChild: vi.fn() };
+    const hint = {
+      innerText: "eye", getBoundingClientRect: () => ({ width: 15.5 }), replaceChildren: vi.fn(),
+    };
+    const clone = {
+      dataset: { phonemeGuides: "above" }, style: {}, remove: vi.fn(),
+      querySelectorAll: () => [hint, { innerText: " " }],
+    };
+    const element = {
+      cloneNode: () => clone, getBoundingClientRect: () => ({ width: 80 }),
+    } as unknown as HTMLElement;
+    vi.stubGlobal("document", {
+      body: { appendChild: vi.fn() },
+      createElement: (tag: string) => tag === "canvas" ? canvas : anchor,
+    });
+    vi.stubGlobal("getComputedStyle", () => ({
+      fontStyle: "normal", fontWeight: "400", fontSize: "12px", fontFamily: "Noto Sans", color: "blue",
+    }));
+    html2canvas.mockResolvedValue({ width: 416, height: 240, toDataURL: () => "data:" });
+    await captureAnnotatedTextImage(element, 4);
+    expect(canvas).toMatchObject({ width: 62, height: 96 });
+    expect(context.fillText).toHaveBeenCalledWith("eye", 7.75, 18, 15.5);
+    expect(anchor.style.cssText).toContain("vertical-align:baseline");
+    expect(canvas.style.cssText).toContain("top:-1.5em");
+    expect(anchor.appendChild).toHaveBeenCalledWith(canvas);
+    expect(hint.replaceChildren).toHaveBeenCalledWith(anchor);
+  });
+
   it("keeps scoped pronunciation colours against the original surface", async () => {
     const foreground = { style: { setProperty: vi.fn() } };
     const clone = { style: {}, remove: vi.fn(), querySelectorAll: () => [foreground] };

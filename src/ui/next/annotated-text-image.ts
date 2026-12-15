@@ -30,6 +30,42 @@ function copyTheme(element: HTMLElement, clone: HTMLElement) {
   }
 }
 
+// html2canvas measures a different baseline under some app CSS resets and
+// ignores the variable font's width axis. Paint the English rows at their
+// measured widths, letting the browser place each canvas on the text baseline.
+function preparePhonemeRows(clone: HTMLElement, scale: number) {
+  if (!clone.dataset?.phonemeGuides) return;
+  const rows = clone.querySelectorAll<HTMLElement>(".phonic-spelling:not([data-empty]), .main-text");
+  const replacements = [];
+  for (const row of rows) {
+    const text = row.innerText;
+    if (!text.trim()) continue;
+    const width = row.getBoundingClientRect().width;
+    if (!width) continue;
+    const style = getComputedStyle(row);
+    const size = parseFloat(style.fontSize);
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.ceil(width * scale);
+    canvas.height = Math.ceil(2 * size * scale);
+    const context = canvas.getContext("2d");
+    if (!context) continue;
+    context.scale(canvas.width / width, canvas.height / (2 * size));
+    context.font = `${style.fontStyle} ${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+    context.fillStyle = style.color;
+    context.textAlign = "center";
+    context.fillText(text, width / 2, 1.5 * size, width);
+
+    // The empty inline box sits exactly on the enclosing text baseline.
+    // Keep the curve on its original parent so its width follows the letters.
+    const anchor = document.createElement("span");
+    anchor.style.cssText = `position:relative;display:inline-block;width:${width}px;height:0;vertical-align:baseline`;
+    canvas.style.cssText = "position:absolute;left:0;top:-1.5em;width:100%;height:2em";
+    anchor.appendChild(canvas);
+    replacements.push({ row, anchor });
+  }
+  for (const { row, anchor } of replacements) row.replaceChildren(anchor);
+}
+
 export async function captureAnnotatedTextImage(
   element: HTMLElement,
   scale = 1,
@@ -58,6 +94,7 @@ export async function captureAnnotatedTextImage(
   document.body.appendChild(clone);
 
   try {
+    preparePhonemeRows(clone, scale);
     // html2canvas can paint a line-height:1 gloss below the line box used for
     // flex wrapping. Give only the cloned export a safer line box so glosses do
     // not overlap the following row; the live browser layout remains unchanged.
