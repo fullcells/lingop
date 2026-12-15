@@ -36,7 +36,6 @@ import type {
   AnnotatedText,
   AnnotatedToken,
   ATokenSubMorphemes,
-  PhoneticPart,
   PhoneticToken,
 } from "../../core/annotation/types.js";
 import {
@@ -70,17 +69,9 @@ import {
   downloadAnnotatedTextImage,
   type AnnotatedTextImageData,
 } from "./annotated-text-image.js";
-import {
-  useLingopClientDataOrCreate,
-  useOptionalLingopClientData,
-} from "./lingop-client-data-provider.js";
-import * as speechSynthTTS from "./speech-synth-tts.js";
-import type {
-  APIVoiceAccessProfile,
-  ContentContext,
-  SpeechSynthTTSOptions,
-  SpeechSynthTTSVoice,
-} from "./speech-synth-tts.js";
+import { useAnnotatedTextSpeech } from "./annotated-text-speech.js";
+import { useLingopClientDataOrCreate } from "./lingop-client-data-provider.js";
+import type { APIVoiceAccessProfile, ContentContext } from "./speech-synth-tts.js";
 import { useOptionalUserLingoPrefsData } from "./user-lingo-prefs.js";
 import { useOptionalUserWordStreaksData } from "./user-word-streaks.js";
 import type { L10nWordDetailHandler } from "./l10n-word-detail-types.js";
@@ -345,30 +336,6 @@ export function getAnnotatedTextHTMLTableExport(
   ].join("\n");
 }
 
-function canResolveSpeechForVoice({
-  contentContext,
-  hasSupabaseClient,
-  ref,
-  voice,
-}: {
-  contentContext: ContentContext | undefined;
-  hasSupabaseClient: boolean;
-  ref: ContentReference | undefined;
-  voice: SpeechSynthTTSVoice | null;
-}): boolean {
-  if (!voice) return false;
-  if (voice.service === "BROWSER") return true;
-
-  // Browser voices synthesize locally. Cloud voices play a stored/generated
-  // audio file, so speechSynthTTS needs a contentContext to choose the correct
-  // lookup/creation path. PUBLIC_CONTENT is keyed by ref; MEMBER_CONTENT uses
-  // the signed-in Supabase client. LIMITED_TEMP_ANON needs neither.
-  if (!contentContext) return false;
-  if (contentContext === "PUBLIC_CONTENT") return ref !== undefined;
-  if (contentContext === "MEMBER_CONTENT") return hasSupabaseClient;
-  return true;
-}
-
 // Port status (20260825): Lingop ATV now covers OmniAccess's render/style inputs,
 // spelling and reading guides, preference/streak-driven hints, non-core fading
 // and gloss preferences, audio/preloading, richer emoji rendering, token widow
@@ -528,11 +495,9 @@ function TokenSpellingAndMainView({
     );
   }
 
-  const phoneticParts: (PhoneticPart | null)[] = formattedParts?.map(part => [part.chars, part.spelling] as PhoneticPart) ?? (token.phoneticToken?.length
-    ? token.phoneticToken
-    : localMainScriptReadingGuideToken?.length
-      ? localMainScriptReadingGuideToken
-      : [null]);
+  const parts = formattedParts ?? fallbackPhoneticParts(
+    token, localMainScriptReadingGuideToken, annotatedText.lang, _showMainText,
+  );
 
   const campPhonemes = spellingSystem === SpellingSystem.EN_CL_PHONEMES;
   const shouldShowSpelling = isVisible(_showSpelling,
@@ -553,17 +518,15 @@ function TokenSpellingAndMainView({
           : {}),
       }}
     >
-      {phoneticParts.map((part, partIndex) => (
+      {parts.map(({ chars, display }, partIndex) => (
         <TokenPhoneticPartView
-          key={`${partIndex}-${part?.[0] ?? token.text}`}
+          key={`${partIndex}-${chars}`}
           astyle={astyle}
           lang={annotatedText.lang}
-          part={part}
-          formattedPart={formattedParts?.[partIndex]}
-          shouldShowSpelling={shouldShowSpelling}
+          chars={chars}
+          spelling={shouldShowSpelling ? display : null}
           showMainText={_showMainText}
           spellingSystem={spellingSystem}
-          tokenText={token.text}
           mainLangFont={mainLangFont}
         />
       ))}
@@ -571,37 +534,47 @@ function TokenSpellingAndMainView({
   );
 }
 
+/** Only raw backend readings and local guides still need display formatting. */
+function fallbackPhoneticParts(
+  token: AnnotatedToken,
+  localGuide: PhoneticToken | null,
+  lang: string,
+  showMainText: boolean,
+): Pick<DisplayPart, "chars" | "display">[] {
+  const parts = token.phoneticToken?.length ? token.phoneticToken : localGuide;
+  if (!parts?.length) {
+    return [{ chars: token.text, display: showMainText ? visuallyEmpty : token.text }];
+  }
+  return parts.map(part => ({
+    chars: part[0],
+    display: phoneticPartToSpelling(part, lang, showMainText),
+  }));
+}
+
 function TokenPhoneticPartView({
   astyle,
   lang,
-  part,
-  formattedPart,
-  shouldShowSpelling,
+  chars,
+  spelling,
   showMainText,
   spellingSystem,
-  tokenText,
   mainLangFont,
 }: {
   astyle: ResolvedAnnotatedTextStyle;
   lang: string;
-  part: PhoneticPart | null;
-  formattedPart?: DisplayPart | undefined;
-  shouldShowSpelling: boolean;
+  chars: string;
+  spelling: string | null;
   showMainText: boolean;
   /** `undefined` means no preferences provider is present. */
   spellingSystem: SpellingSystem | null | undefined;
-  tokenText: string;
   mainLangFont: string | undefined;
 }): ReactNode {
-  const chars = part?.[0] ?? tokenText;
-  const formattedSpelling = formattedPart?.display ??
-    (part ? phoneticPartToSpelling(part, lang, showMainText)
-      : showMainText ? visuallyEmpty : tokenText);
+  const longHint = spellingSystem === SpellingSystem.EN_CL_PHONEMES &&
+    showMainText && spelling !== null && spelling.length > chars.length;
 
   return (
     <span
-      data-long-hint={spellingSystem === SpellingSystem.EN_CL_PHONEMES && showMainText &&
-        shouldShowSpelling && formattedSpelling.length > chars.length || undefined}
+      data-long-hint={longHint || undefined}
       className="phonic"
       style={{
         display: astyle.inline ? "inline-grid" : "inline-flex",
@@ -616,7 +589,7 @@ function TokenPhoneticPartView({
         showMainText={showMainText}
         spellingSystem={spellingSystem}
       >
-        {shouldShowSpelling ? formattedSpelling : visuallyEmpty}
+        {spelling ?? visuallyEmpty}
       </TokenSpellingTextSpan>
       {showMainText && (
         <TokenMainTextSpan
@@ -1192,7 +1165,6 @@ function LoadedAnnotatedTextViewComponent({
   const activeWordDetailHandler = enableWordStreaks
     ? (userWordStreaksData ? l10nWordDetailHandler : undefined)
     : l10nWordDetailHandler;
-  const providedClientData = useOptionalLingopClientData();
   const lingopClient = useLingopClientDataOrCreate(
     supabaseClient ? { supabaseClient } : {},
   );
@@ -1228,27 +1200,6 @@ function LoadedAnnotatedTextViewComponent({
       : null;
   const isLoadingEmojis =
     emojiGlosses.length > 0 && matchingEmojiBatch === null;
-  const speechSupabaseClient =
-    supabaseClient ?? providedClientData?.supabaseClient;
-  const resolvedAPIVoiceAccessProfile =
-    apiVoiceAccessProfile ??
-    providedClientData?.apiVoiceAccessProfile ??
-    "NONE";
-  const speechOptions = useMemo<SpeechSynthTTSOptions>(
-    () => ({
-      ...(speechSupabaseClient
-        ? { supabaseClient: speechSupabaseClient }
-        : {}),
-      ...(providedClientData
-        ? { backendTarget: providedClientData.backendTarget, useStagingBackend: providedClientData.useStagingBackend, recordedVoices: providedClientData.recordedVoices }
-        : {}),
-    }),
-    [providedClientData, speechSupabaseClient],
-  );
-  // ACTION: AUDIO
-  const [langIsSpeakable, setLangIsSpeakable] = useState(false);
-  const [isSpeaking, setIsSpeaking] = useState(false);
-  const speechInFlightRef = useRef<Promise<void> | null>(null);
   const [coreWordStatusResult, setCoreWordStatusResult] = useState<{
     annotatedText: AnnotatedText;
     statuses: (boolean | null)[]; // boolean if it's a word, null if it's not
@@ -1345,129 +1296,15 @@ function LoadedAnnotatedTextViewComponent({
     }
   }, [phonemeGuides, displaySpelling, astyle.mainTextSize, inline]);
 
-  const getResolvableActiveSpeechVoice = useCallback(async () => {
-    const voice = await speechSynthTTS.getActiveVoiceForLang(
-      linearizedAText.lang,
-      resolvedAPIVoiceAccessProfile,
-      speechOptions,
-    );
-    return canResolveSpeechForVoice({
-      contentContext: contentContext_forAPISpeech,
-      hasSupabaseClient: speechSupabaseClient !== undefined,
-      ref: contentRef_forAPISpeech,
-      voice,
-    })
-      ? voice
-      : null;
-  }, [
-    contentContext_forAPISpeech,
-    contentRef_forAPISpeech,
-    linearizedAText.lang,
-    resolvedAPIVoiceAccessProfile,
-    speechOptions,
-    speechSupabaseClient,
-  ]);
-
-  // ACTION: AUDIO - Re-check when browser voices arrive/change, the language
-  // changes, or a consumer changes its cloud-speech access/configuration.
-  useEffect(() => {
-    let cancelled = false;
-    setLangIsSpeakable(false);
-
-    void getResolvableActiveSpeechVoice()
-      .then((voice) => {
-        if (!cancelled) setLangIsSpeakable(voice !== null);
-      })
-      .catch((error: unknown) => {
-        if (!cancelled) {
-          console.error(
-            "Error determining whether language is speakable:",
-            error,
-          );
-        }
-      });
-
-    return () => {
-      cancelled = true;
-    };
-  }, [getResolvableActiveSpeechVoice]);
-
-  const triggerSpeechSynthesis = useCallback((): Promise<void> => {
-    // One ATV should not start overlapping playback when its button or
-    // imperative handle is triggered repeatedly.
-    if (speechInFlightRef.current) return speechInFlightRef.current;
-
-    let request!: Promise<void>;
-    request = (async () => {
-      setIsSpeaking(true);
-      try {
-        const voice = await getResolvableActiveSpeechVoice();
-        if (!voice) return;
-        await speechSynthTTS.speak({
-          text: linearizedAText.lang_text,
-          lang: linearizedAText.lang,
-          apiVoiceAccessProfile: resolvedAPIVoiceAccessProfile,
-          ...(contentContext_forAPISpeech
-            ? { contentContext: contentContext_forAPISpeech }
-            : {}),
-          ...(contentRef_forAPISpeech ? { ref: contentRef_forAPISpeech } : {}),
-          ...speechOptions,
-        });
-      } catch (error: unknown) {
-        console.error("Could not play annotated-text speech:", error);
-      } finally {
-        if (speechInFlightRef.current === request) {
-          speechInFlightRef.current = null;
-        }
-        setIsSpeaking(false);
-      }
-    })();
-    speechInFlightRef.current = request;
-    return request;
-  }, [
-    contentContext_forAPISpeech,
-    contentRef_forAPISpeech,
-    getResolvableActiveSpeechVoice,
-    linearizedAText.lang,
-    linearizedAText.lang_text,
-    resolvedAPIVoiceAccessProfile,
-    speechOptions,
-  ]);
-
-  useEffect(() => {
-    if (!shouldPreloadSpeech) return;
-
-    // Fine to call for any voice: browser speech is a no-op here. For a cloud
-    // voice this follows the same metadata lookup/creation path as playback,
-    // then buffers the resulting file. Keep it behind this explicit input so
-    // consumers decide when that backend work should happen.
-    void getResolvableActiveSpeechVoice()
-      .then((voice) => {
-        if (!voice) return;
-        return speechSynthTTS.preloadSpeech({
-          text: linearizedAText.lang_text,
-          lang: linearizedAText.lang,
-          apiVoiceAccessProfile: resolvedAPIVoiceAccessProfile,
-          ...(contentContext_forAPISpeech
-            ? { contentContext: contentContext_forAPISpeech }
-            : {}),
-          ...(contentRef_forAPISpeech ? { ref: contentRef_forAPISpeech } : {}),
-          ...speechOptions,
-        });
-      })
-      .catch((error: unknown) => {
-        console.error("Could not preload annotated-text speech:", error);
-      });
-  }, [
-    contentContext_forAPISpeech,
-    contentRef_forAPISpeech,
-    getResolvableActiveSpeechVoice,
-    linearizedAText.lang,
-    linearizedAText.lang_text,
-    resolvedAPIVoiceAccessProfile,
+  const { langIsSpeakable, isSpeaking, triggerSpeechSynthesis } = useAnnotatedTextSpeech({
+    lang: linearizedAText.lang,
+    text: linearizedAText.lang_text,
+    apiVoiceAccessProfile,
+    contentContext: contentContext_forAPISpeech,
+    contentRef: contentRef_forAPISpeech,
     shouldPreloadSpeech,
-    speechOptions,
-  ]);
+    supabaseClient,
+  });
 
   // Word Streaks
   useEffect(() => {
