@@ -74,6 +74,13 @@ pinned GlyphWiki records (`scripts/fixtures/cantonese-stroke-order-kage.json`)
 lets the derivation be tested offline. Normal builds and consumer devices perform no KAGE conversion and
 make no network requests.
 
+## Noto Sans
+
+- Source: the Latin variable font from `@fontsource-variable/noto-sans@5.3.1`,
+  copyright 2022 The Noto Project Authors.
+- Use: English pronunciation hints in the web annotated text view.
+- License: SIL Open Font License 1.1. See `licenses/OFL-NotoSans.txt`.
+
 ## Noto Sans Symbols 2
 
 - Source: [Google Fonts, Noto Sans Symbols 2](https://github.com/google/fonts/tree/7b6724ac7ececc713e9ba93af309f7520c9a80a3/ofl/notosanssymbols2),

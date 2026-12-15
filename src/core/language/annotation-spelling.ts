@@ -5,7 +5,6 @@ import type { SpellingSystem } from "./spelling-systems.js";
 import { getSpellingContent } from "./spelling-content.js";
 
 export type SpellingPart = {
-  dotAfter?: boolean;
   chars: string;
   spelling: string;
   /** Indices in the unchanged source token's phoneticToken (or [0] for its fallback). */

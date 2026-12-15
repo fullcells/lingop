@@ -25,6 +25,7 @@ import {
 export { groupAnnotatedTokensToPreventWidows } from "../annotated-text-utils.js";
 
 import { createViewReadiness } from "./annotated-text-ready.js";
+import { observePhonemeGuides } from "./phoneme-guides.js";
 import { browserColorEmojiFont, type SystemColorEmojiFont } from "./emoji-platform.js";
 import { GlossEmojiGlyphs } from "./gloss-emoji.js";
 import type { GlossEmojiOptions } from "../gloss-emoji.js";
@@ -533,16 +534,25 @@ function TokenSpellingAndMainView({
       ? localMainScriptReadingGuideToken
       : [null]);
 
+  const campPhonemes = spellingSystem === SpellingSystem.EN_CL_PHONEMES;
+  const shouldShowSpelling = isVisible(_showSpelling,
+    (campPhonemes || !!l10nWordDetailHandler) && isWordUnfamiliar,
+  ) && (_showSpelling !== "ALWAYS" || tokenCoreWordOrUnknownStatus !== false || showNonCoreSpelling === "ALWAYS");
+  const hints = campPhonemes && _showMainText && shouldShowSpelling
+    ? formattedParts?.filter(part => part.display.trim()) : undefined;
+
   return (
     <span
-      data-camp-phonemes={spellingSystem === SpellingSystem.EN_CL_PHONEMES || undefined}
+      data-camp-phonemes={campPhonemes || undefined}
+      data-tall-letters={hints?.some(part => /[A-Zbdfhijklt]/.test(part.chars)) || undefined}
+      data-hint-descender={hints?.some(part => /[gjpqy]/.test(part.display)) || undefined}
       className="token-phonics"
       data-annotation-pending={guidePending || undefined}
       style={{
         display: "inline-flex",
         alignItems: "center",
         ...(astyle.inline ? { flexWrap: "wrap", maxWidth: "100%", alignItems: "baseline" } : {}),
-        ...(astyle.tokenPhonicsColumnGap
+        ...(!campPhonemes && astyle.tokenPhonicsColumnGap
           ? { columnGap: astyle.tokenPhonicsColumnGap }
           : {}),
       }}
@@ -554,11 +564,7 @@ function TokenSpellingAndMainView({
           lang={annotatedText.lang}
           part={part}
           formattedPart={formattedParts?.[partIndex]}
-          shouldShowSpelling={
-            isVisible(_showSpelling,
-              (spellingSystem === SpellingSystem.EN_CL_PHONEMES || !!l10nWordDetailHandler) && isWordUnfamiliar,
-            ) && (_showSpelling !== "ALWAYS" || tokenCoreWordOrUnknownStatus !== false || showNonCoreSpelling === "ALWAYS")
-          }
+          shouldShowSpelling={shouldShowSpelling}
           showMainText={_showMainText}
           spellingSystem={spellingSystem}
           tokenText={token.text}
@@ -598,7 +604,8 @@ function TokenPhoneticPartView({
 
   return (
     <span
-      data-span-dot={formattedPart?.dotAfter && showMainText && shouldShowSpelling || undefined}
+      data-long-hint={spellingSystem === SpellingSystem.EN_CL_PHONEMES && showMainText &&
+        shouldShowSpelling && formattedSpelling.length > chars.length || undefined}
       className="phonic"
       style={{
         display: astyle.inline ? "inline-grid" : "inline-flex",
@@ -642,7 +649,10 @@ function TokenSpellingTextSpan({
   showMainText: boolean;
   spellingSystem: SpellingSystem | null | undefined;
 }): ReactNode {
-  const spellingSize = showMainText ? astyle.spellingSize : astyle.mainTextSize;
+  const phonemeHint = showMainText && spellingSystem === SpellingSystem.EN_CL_PHONEMES;
+  const spellingSize = phonemeHint ? astyle.mainTextSize * 0.75
+    : showMainText ? astyle.spellingSize : astyle.mainTextSize;
+  const empty = showMainText && typeof children === "string" && children.trim() === "";
   const localSpellingSize = ilike(lang, "yue")
     ? spellingSize + 2 // "LS Jyutping" tweak to be more visually equal in size.
     : spellingSize;
@@ -650,10 +660,10 @@ function TokenSpellingTextSpan({
   return (
     <span
       className="phonic-spelling"
-      data-empty={showMainText && typeof children === "string" && children.trim() === "" ? "true" : undefined}
+      data-empty={empty || undefined}
       style={{
         minHeight: "1em",
-        width: "100%",
+        width: phonemeHint ? (empty ? 0 : "max-content") : "100%",
         boxSizing: "border-box",
         textAlign: "center",
         userSelect: "none",
@@ -673,7 +683,7 @@ function TokenSpellingTextSpan({
         ...(astyle.spellingFontStyle
           ? { fontStyle: astyle.spellingFontStyle }
           : {}),
-        ...(astyle.tokenPhonicSpellingLineHeight
+        ...(!phonemeHint && astyle.tokenPhonicSpellingLineHeight
           ? { lineHeight: astyle.tokenPhonicSpellingLineHeight }
           : {}),
         ...(lang === "yue" && spellingSystem?.startsWith("YUE_JYUTPING")
@@ -1331,6 +1341,13 @@ function LoadedAnnotatedTextViewComponent({
     spellingSystem !== undefined || linearizedAText.lang.toLowerCase() === "ja"
       ? formattedSpelling : undefined
   );
+  const phonemeGuides = campEnglish && spellingSystem === SpellingSystem.EN_CL_PHONEMES &&
+    resolvedShowMainText && resolvedShowSpelling !== "NEVER";
+  useLayoutEffect(() => {
+    if (phonemeGuides && displaySpelling && exportHTMLElementRef.current) {
+      return observePhonemeGuides(exportHTMLElementRef.current, astyle.mainTextSize);
+    }
+  }, [phonemeGuides, displaySpelling, astyle.mainTextSize, inline]);
 
   const getResolvableActiveSpeechVoice = useCallback(async () => {
     const voice = await speechSynthTTS.getActiveVoiceForLang(
@@ -1633,6 +1650,7 @@ function LoadedAnnotatedTextViewComponent({
       <Box
         ref={setExportElement}
         className="annotated-text-view"
+        data-phoneme-guides={phonemeGuides ? (astyle.spellingOnBottom ? "below" : "above") : undefined}
         data-annotation-pending={(spellingPending ||
           (resolvedShouldFadeNonCoreWords && !tokensCoreWordOrUnknownStatus)) || undefined}
         lang={linearizedAText.lang}
@@ -1713,7 +1731,8 @@ function LoadedAnnotatedTextViewComponent({
                   !isWordUnfamiliar
                     ? nonCoreWordsFadeOpacity
                     : 1;
-                const tokenInlinePadding = inlineTokenPadding(
+                // English phoneme spans preserve literal spaces and punctuation.
+                const tokenInlinePadding = phonemeGuides ? "0" : inlineTokenPadding(
                   index, linearizedAText.tokens.length, astyle.mainTextSize, astyle.wordSpacing,
                 );
 

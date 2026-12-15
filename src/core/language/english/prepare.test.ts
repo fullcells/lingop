@@ -11,17 +11,16 @@ describe("English prepared spelling", () => {
       phoneticToken: [["bear", "B EH1 R"], [" "], ["bear", "B EH1 R"]] };
     const result = await getAnnotatedSpelling({ lang: "en", tokens: [phrase] }, system);
     expect(result.text).toBe("bair bair");
-    expect(result.tokens[0]?.map(p => [p.chars, p.dotAfter ?? false])).toEqual([
-      ["b", true], ["ear", false], [" ", false], ["b", true], ["ear", false],
-    ]);
+    expect(result.tokens[0]?.map(p => p.chars)).toEqual(["b", "ear", " ", "b", "ear"]);
     expect(result.tokens[0]?.map(p => p.sourcePartIndices)).toEqual([[0], [0], [1], [2], [2]]);
   });
 
-  it("puts dots only beside the visible cue in Good Afternoon", async () => {
+  it("preserves the original spaces and letters in a multiword greeting", async () => {
     const greeting: AnnotatedToken = { text: "Good Afternoon", isWord: 1,
       phoneticToken: [["Good", "G UH1 D"], [" "], ["Afternoon", "AE2 F T ER0 N UW1 N"]] };
     const result = await getAnnotatedSpelling({ lang: "en", tokens: [greeting] }, system);
-    expect(result.tokens[0]?.map(part => part.chars + (part.dotAfter ? "·" : "")).join("")).toBe("G·oo·d Afternoon");
+    expect(result.tokens[0]?.map(part => part.chars).join("")).toBe(greeting.text);
+    expect(result.tokens[0]).toContainEqual(expect.objectContaining({ chars: "oo", spelling: "uu" }));
   });
 
   it("gives the full target reading for a diff with no visible changes", async () => {
@@ -39,7 +38,6 @@ describe("English prepared spelling", () => {
       const diff = await getAnnotatedSpelling(annotation, system, { mode: "diff", source: "british", target: "us" });
       expect(diff.text).toBe("bair");
       expect(diff.tokens.flat().some(p => p.spelling === "air")).toBe(true);
-      expect(diff.tokens.flat().some(p => p.dotAfter)).toBe(false);
     }
   });
 });

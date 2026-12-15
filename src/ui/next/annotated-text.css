@@ -17,6 +17,13 @@
  * bundled 9 MB TTF instead (print, offline), import noto-sans-jp-local.css. */
 
 @font-face {
+  font-family: "Lingop Noto Sans Hints";
+  font-weight: 100 900;
+  font-display: swap;
+  src: url("./fonts/NotoSans-Latin-Variable.woff2") format("woff2");
+}
+
+@font-face {
   font-family: "LS Jyutping";
   font-style: normal;
   font-weight: normal;
@@ -220,49 +227,68 @@
   display: none;
 }
 
-.token-phonics[data-camp-phonemes] {
-  column-gap: 0 !important;
-  align-items: flex-end !important;
+/* English Simple Phonemes. Keep the same row height for every word, space
+ * and punctuation mark, including in a sentence with very few differences. */
+[data-phoneme-guides] .main-text {
+  word-spacing: 0.08em;
+  justify-self: center;
 }
-/* Scale each row's small gutter with its own type size. This keeps adjacent
- * phoneme labels distinct while the separator follows the base-text row,
- * including when the hints appear below it. */
-.phonic[data-span-dot] > .phonic-spelling {
-  padding-inline-end: 0.16em;
-}
-.phonic[data-span-dot] > .main-text {
-  --span-dot-space: 0.12em;
+
+[data-phoneme-guides] .phonic {
   position: relative;
-  align-self: stretch;
-  margin-inline-end: var(--span-dot-space);
-  text-align: center;
 }
-.phonic[data-span-dot] > .main-text::after {
+
+[data-phoneme-guides] .phonic-spelling {
+  --guide-unit: calc(1em / 12);
+  height: calc(1em + 2 * var(--guide-unit));
+  line-height: 1;
+  justify-self: center;
+  font-family: "Lingop Noto Sans Hints", system-ui, sans-serif;
+}
+
+[data-phoneme-guides] .phonic-spelling:not([data-empty]) {
+  margin-inline: calc(-1 * var(--phoneme-overhang, 0px));
+}
+
+[data-phoneme-guides] [data-long-hint] > .phonic-spelling {
+  font-variation-settings: "wdth" 62.5;
+}
+
+/* Lower the hints toward short letters, leaving clearance for ascenders,
+ * dots on i and j, and the tails of g, j, p, q and y in the hint itself. */
+[data-phoneme-guides="above"] .phonic-spelling {
+  padding-block-start: calc((var(--hint-drop, 4) - var(--hint-tail, 0)) * var(--guide-unit));
+}
+
+[data-phoneme-guides] [data-tall-letters] {
+  --hint-drop: 2;
+}
+
+[data-phoneme-guides] [data-hint-descender] {
+  --hint-tail: 1;
+}
+
+/* Anchor the curve to the letters even when the hint borrows space. */
+[data-phoneme-guides] .phonic-spelling:not([data-empty])::after {
   content: "";
   position: absolute;
-  inset-inline-start: calc(100% + var(--span-dot-space) / 2);
-  inset-block-start: 53%;
-  width: max(1px, 0.08em);
-  height: max(1px, 0.08em);
-  border-radius: 50%;
-  background: currentColor;
-  opacity: 0.42;
-  transform: translate(-50%, -50%);
+  inset-inline: 0;
+  height: calc(2 * var(--guide-unit));
   pointer-events: none;
 }
 
-/* Only One Accent emits visible span dots. Keep real spaces legible, including
- * inside multiword tokens. The renderer groups trailing punctuation and spaces
- * with their word. A standalone space token (aria-hidden) already separates
- * its group from the next one, just as a literal space inside a token does. */
-.annotated-text-view:has([data-span-dot]) .main-text {
-  word-spacing: 0.09em;
+[data-phoneme-guides="above"] .phonic-spelling:not([data-empty])::after {
+  inset-block-start: calc(1em + var(--hint-drop, 4) * var(--guide-unit));
+  border-block-start: max(1px, var(--guide-unit)) solid #548d77;
+  border-radius: 0.25em 0.25em 0 0;
 }
-.annotated-text-view:has([data-span-dot]) .token-group > .token:not(:last-child),
-.annotated-text-view:has([data-span-dot]) .token[aria-hidden="true"] {
-  padding-inline-end: 0 !important;
+
+[data-phoneme-guides="below"] .phonic-spelling {
+  padding-block-start: calc(2 * var(--guide-unit));
 }
-.annotated-text-view:has([data-span-dot]) .token-group > .token + .token,
-.annotated-text-view:has([data-span-dot]) .token-group:has(> .token[aria-hidden="true"]:last-child) + .token-group > .token:first-child {
-  padding-inline-start: 0 !important;
+
+[data-phoneme-guides="below"] .phonic-spelling:not([data-empty])::after {
+  inset-block-end: 1em;
+  border-block-end: max(1px, var(--guide-unit)) solid #548d77;
+  border-radius: 0 0 0.25em 0.25em;
 }

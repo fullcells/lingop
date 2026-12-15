@@ -27,11 +27,9 @@ async function phonemes(word: string, accent: EnglishAccent, dictionary: string)
   return ipa ? ipaToSlimPronunciation(word, ipa) : undefined;
 }
 
-function asParts(parts: PhoneticToken, sourceIndex: number, dots = false): SpellingPart[] {
-  const hasCue = (part: PhoneticToken[number]) => !!part[1] && part[1] !== part[0];
-  return parts.map(([chars, spelling = chars], i) => ({
+function asParts(parts: PhoneticToken, sourceIndex: number): SpellingPart[] {
+  return parts.map(([chars, spelling = chars]) => ({
     chars, spelling, unresolved: false, sourcePartIndices: [sourceIndex],
-    ...(dots && i + 1 < parts.length && (hasCue(parts[i]!) || hasCue(parts[i + 1]!)) ? { dotAfter: true } : {}),
   }));
 }
 
@@ -41,12 +39,12 @@ export async function prepareEnglishSpelling(
   reading: EnglishReading,
 ): Promise<AnnotatedSpelling> {
   const tokens: SpellingPart[][] = [];
-  const fullTokens: SpellingPart[][] = [];
+  const fullTokens: SpellingPart[][] | undefined = reading.mode === "diff" ? [] : undefined;
   for (const token of annotation.tokens) {
     const display: SpellingPart[] = [];
     const full: SpellingPart[] = [];
     tokens.push(display);
-    fullTokens.push(full);
+    fullTokens?.push(full);
     const source = token.phoneticToken?.length && token.phoneticToken.map(p => p[0]).join("") === token.text
       ? token.phoneticToken : [[token.text] as [string]];
     for (const [index, [chars, raw]] of source.entries()) {
@@ -72,14 +70,15 @@ export async function prepareEnglishSpelling(
             if (ipa) complete = [[word, wordNIpaToCLDiacritics(word, word.toLowerCase() === "a" && target !== "us" ? "ə" : ipa)]];
           }
         }
-        full.push(...asParts(complete, index));
-        display.push(...asParts(difference ?? complete, index, spellingSystem === SpellingSystem.EN_CL_PHONEMES && reading.mode === "one"));
+        const parts = asParts(complete, index);
+        if (fullTokens) full.push(...parts);
+        display.push(...(difference ? asParts(difference, index) : parts));
       }
     }
   }
   return {
     lang: annotation.lang, spellingSystem, sourceKey: spellingSourceKey(annotation.tokens), englishReading: reading, tokens,
-    ...(reading.mode === "diff" ? { fullTokens } : {}),
-    text: fullTokens.flat().map(p => p.spelling || p.chars).join(""),
+    ...(fullTokens ? { fullTokens } : {}),
+    text: (fullTokens ?? tokens).flat().map(p => p.spelling || p.chars).join(""),
   };
 }

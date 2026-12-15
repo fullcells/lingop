@@ -60,7 +60,7 @@ Use known expected readings as well as comparisons between renderers. Two render
 | Japanese mixed scripts | 向かい → `mukai`, パン屋 → `pan'ya`, スーパー → `suupaa`, 乗り物 → `norimono`, 忘れ物 → `wasuremono`, バス乗り場 → `basunoriba`. Assert the base for each part, including the apostrophe and long vowels. |
 | Japanese boundaries | Check 学校, contracted sounds, a small っ at a part boundary, an annotated numeral, missing readings, kana-only input, identical readings, punctuation and multi-line fragments. Test all three systems, source, off and spelling alone. |
 | Cantonese and Mandarin | Check Jyutping, Yale, IPA, Pinyin and Bopomofo on supported data. Preserve tone marks, fonts, characters, spaces and authored overrides. |
-| English | Test complete and accent-difference views, same-letter cues, separator dots, unresolved words, hyphens, space widths and spelling-only export. |
+| English | Test complete and accent-difference views, same-letter cues, curved guides, compact hint widths, unresolved words, hyphens, space widths and spelling-only export. |
 | Other scripts | Exercise Korean join markers, Arabic right-to-left text with English glosses, templatic morphemes, combining marks, non-Latin punctuation, emoji direction and colour/monochrome fallback. |
 
 ## 3 · Make inline text part of the surrounding sentence

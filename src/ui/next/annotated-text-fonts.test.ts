@@ -17,6 +17,7 @@ describe("AnnotatedTextView fonts", () => {
       "LS_Jyutping.ttf",
       "NotoEmoji-Regular.ttf",
       "NotoSansSymbols2-HeavyBarb.ttf",
+      "NotoSans-Latin-Variable.woff2",
       "linja_laso_regular.otf",
     ];
 
