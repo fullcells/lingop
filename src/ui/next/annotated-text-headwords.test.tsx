@@ -27,3 +27,8 @@ it("allows plural transfer without hiding an irregular form", () => {
   expect(render("en", "cats", { CAT: 1, CATS: 2 })).not.toContain("test-translation");
   expect(render("en", "went", { GO: 10, WENT: 2 })).toContain("test-translation");
 });
+
+it("keeps a hint for watches until that spelling reaches three on its own", () => {
+  expect(render("en", "watches", { WATCH: 1, WATCHES: 2 })).toContain("test-translation");
+  expect(render("en", "watches", { WATCH: 1, WATCHES: 3 })).not.toContain("test-translation");
+});

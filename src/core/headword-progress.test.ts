@@ -40,11 +40,13 @@ describe("headword progress", () => {
     expect(p.getNewHeadwordForms(["gone", "swim", "Cats", "cat", "dogs"])).toEqual(["Cats", "dogs"]);
   });
 
-  it("supports count-only and sharing links under the same head", () => {
+  it("counts watches with watch but keeps each spelling's hints independent", () => {
     const p = getHeadwordProgress("en", { WATCH: 1, WATCHES: 2, WATCHED: 10 });
     expect(p.headwordCount).toBe(1);
-    expect(p.getWordFormProgress("watch")).toMatchObject({ headwordStreakTotal: 13, sharedStreakTotal: 3, effectiveHintStreak: 2 });
+    expect(p.getWordFormProgress("watch")).toMatchObject({ headwordStreakTotal: 13, sharedStreakTotal: 1, effectiveHintStreak: 1 });
+    expect(p.getWordFormProgress("watches")).toMatchObject({ headword: "WATCH", sharedStreakTotal: 2, effectiveHintStreak: 2 });
     expect(p.getWordFormProgress("watched").sharedStreakTotal).toBe(10);
+    expect(p.getWordFormProgress("watching").effectiveHintStreak).toBe(0);
   });
 
   it("preserves accents, protected homographs and fallback languages", () => {

@@ -287,7 +287,6 @@ export const englishHeadwords: HeadwordRelationships = {
     VIOLIN: ["VIOLINS"],
     WAITER: ["WAITERS"],
     WALL: ["WALLS"],
-    WATCH: ["WATCHES"],
     WATERMELON: ["WATERMELONS"],
     WEBSITE: ["WEBSITES"],
     WEEK: ["WEEKS"],
@@ -382,7 +381,8 @@ export const englishHeadwords: HeadwordRelationships = {
     WAKE: ["WAKES", "WOKE", "WOKEN", "WAKING"],
     WALK: ["WALKS", "WALKED", "WALKING"],
     WANT: ["WANTS", "WANTED", "WANTING"],
-    WATCH: ["WATCHED", "WATCHING"],
+    // WATCHES can also be a verb. A single spelling has one hint policy.
+    WATCH: ["WATCHES", "WATCHED", "WATCHING"],
     WEAR: ["WEARS", "WORE", "WORN", "WEARING"],
     WOMAN: ["WOMEN"],
     WORK: ["WORKS", "WORKED", "WORKING"],
