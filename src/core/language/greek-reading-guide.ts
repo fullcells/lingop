@@ -22,10 +22,11 @@ function romanizeWord(source: string): string {
     .replace(/γγ/g, "ng")
     .replace(/γχ/g, "nkh")
     .replace(/γξ/g, "nx")
-    .replace(/υί/g, "í")
-    .replace(/υι/g, "i")
+    // Consume ου first in sequences like ουι so that its υ isn't read twice.
+    .replace(/ου|υί|υι/gu, pair => pair === "ου" ? "ou" : pair === "υί" ? "í" : "i")
     .replace(/[ΐΰ]/gu, "ï\u0301")
-    .replace(/γ(?=[έήίύη])/gu, "y");
+    // Include ευ/εύ already converted above, as in γεύμα.
+    .replace(/γ(?=[έήίύη]|[eé][vf])/gu, "y");
   const latin = greekUtils.toPhoneticLatin(converted);
   if (word === lower) return latin;
   if (word.length > 1 && word === word.toUpperCase()) return latin.toUpperCase();

@@ -191,6 +191,11 @@ describe("Korean contextual spelling guides", () => {
 describe("Modern Greek local reading guides", () => {
   it.each([
     ["Ευρώπη", "Evrópi"],
+    ["Γουινέα", "Gouinéa"],
+    ["Γουιάνα", "Gouiána"],
+    ["υιός", "iós"],
+    ["γεύμα", "yévma"],
+    ["Εύβοια", "Évia"],
     ["Μαυροβούνιο", "Mavrovoúnio"],
     ["αύριο", "ávrio"],
     ["κατεύθυνση", "katéfthinsi"],
