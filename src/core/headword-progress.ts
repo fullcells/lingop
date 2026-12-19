@@ -1,0 +1,135 @@
+import { englishHeadwords } from "../data/headword-relationships/en.js";
+import { spanishHeadwords } from "../data/headword-relationships/es.js";
+import type { WordStreaksForLang } from "./user-word-streaks.js";
+
+export const MAX_BORROWED_HINT_POINTS = 1;
+
+export type HeadwordRelationships = {
+  sharedStreaks: Readonly<Record<string, readonly string[]>>;
+  separateStreaks: Readonly<Record<string, readonly string[]>>;
+};
+
+type Relationship = { headword: string; sharesStreak: boolean };
+
+function indexRelationships(data: HeadwordRelationships) {
+  const index = new Map<string, Relationship>();
+  const heads = new Set<string>();
+  for (const group of ["sharedStreaks", "separateStreaks"] as const) {
+    for (const [headword, wordForms] of Object.entries(data[group])) {
+      heads.add(headword);
+      for (const wordForm of wordForms) {
+        if (!wordForm || wordForm !== wordForm.toUpperCase() || index.has(wordForm)) {
+          throw new Error(`Invalid or duplicate word form: ${wordForm}`);
+        }
+        index.set(wordForm, { headword, sharesStreak: group === "sharedStreaks" });
+      }
+    }
+  }
+  for (const headword of heads) {
+    if (!headword || headword !== headword.toUpperCase() || index.has(headword)) {
+      throw new Error(`Invalid or chained headword: ${headword}`);
+    }
+  }
+  return index;
+}
+
+const relationships = new Map([
+  ["es", indexRelationships(spanishHeadwords)],
+  ["en", indexRelationships(englishHeadwords)],
+]);
+
+function buildHeadwordProgress(lang: string, wordStreaks: Readonly<WordStreaksForLang>) {
+  const index = relationships.get(lang);
+  const formStreaks = new Map<string, number>();
+  const headwordTotals = new Map<string, number>();
+  const sharedTotals = new Map<string, number>();
+
+  function getHeadword(wordForm: string) {
+    const key = wordForm.toUpperCase();
+    return index?.get(key)?.headword ?? key;
+  }
+
+  for (const [wordForm, streak] of Object.entries(wordStreaks)) {
+    const key = wordForm.toUpperCase();
+    const link = index?.get(key);
+    const headword = link?.headword ?? key;
+    // Include the headword itself in the shared group, even if it has
+    // additional count-only forms. A stored zero still counts as seen.
+    const group = link?.sharesStreak ? headword : key;
+    formStreaks.set(key, (formStreaks.get(key) ?? 0) + streak);
+    headwordTotals.set(headword, (headwordTotals.get(headword) ?? 0) + streak);
+    sharedTotals.set(group, (sharedTotals.get(group) ?? 0) + streak);
+  }
+
+  function getWordFormProgress(wordForm: string) {
+    const key = wordForm.toUpperCase();
+    const link = index?.get(key);
+    const headword = link?.headword ?? key;
+    const wordFormStreak = formStreaks.get(key) ?? 0;
+    const sharedStreakTotal = sharedTotals.get(link?.sharesStreak ? headword : key) ?? 0;
+    return {
+      headword, wordForm: key, wordFormStreak,
+      headwordStreakTotal: headwordTotals.get(headword) ?? 0,
+      sharedStreakTotal,
+      effectiveHintStreak: Math.min(sharedStreakTotal, wordFormStreak + MAX_BORROWED_HINT_POINTS),
+    };
+  }
+
+  function hasSeenHeadword(wordForm: string) {
+    return headwordTotals.has(getHeadword(wordForm));
+  }
+
+  // Display the first spelling actually encountered, including when a
+  // variant came before its headword. Never invent a stored base form.
+  function getNewHeadwordForms(wordForms: readonly string[]) {
+    const firstForms = new Map<string, string>();
+    for (const wordForm of wordForms) {
+      const headword = getHeadword(wordForm);
+      if (!headwordTotals.has(headword) && !firstForms.has(headword)) {
+        firstForms.set(headword, wordForm);
+      }
+    }
+    return [...firstForms.values()];
+  }
+
+  function getHeadwordListProgress(wordForms: readonly string[]) {
+    const headwords = new Set(wordForms.map(getHeadword));
+    let seen = 0;
+    for (const headword of headwords) if (headwordTotals.has(headword)) seen++;
+    return { total: headwords.size, seen };
+  }
+
+  return {
+    headwordCount: headwordTotals.size,
+    wordFormCount: formStreaks.size,
+    getHeadword, hasSeenHeadword, getWordFormProgress,
+    getNewHeadwordForms, getHeadwordListProgress,
+  };
+}
+
+export type HeadwordProgress = ReturnType<typeof buildHeadwordProgress>;
+const snapshots = new WeakMap<Readonly<WordStreaksForLang>, Map<string, HeadwordProgress>>();
+
+/** Pass an immutable language snapshot. Every store edit or sync replaces the map. */
+export function getHeadwordProgress(lang: string, wordStreaks: Readonly<WordStreaksForLang>): HeadwordProgress {
+  let cached = snapshots.get(wordStreaks);
+  if (!cached) {
+    cached = new Map();
+    snapshots.set(wordStreaks, cached);
+  }
+  let progress = cached.get(lang);
+  if (!progress) {
+    progress = buildHeadwordProgress(lang, wordStreaks);
+    cached.set(lang, progress);
+  }
+  return progress;
+}
+
+/** For automatic hints only. Scoring, mastery and edit controls use the raw map. */
+export function getEffectiveHintStreak(
+  lang: string, wordStreaks: Readonly<WordStreaksForLang> | undefined, wordForm: string,
+) {
+  if (!wordStreaks) return 0;
+  if (!relationships.has(lang)) return wordStreaks[wordForm.toUpperCase()] ?? 0;
+  return getHeadwordProgress(lang, wordStreaks).getWordFormProgress(wordForm).effectiveHintStreak;
+}

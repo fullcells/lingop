@@ -1,3 +1,4 @@
+import { getHeadwordProgress } from './headword-progress.js';
 import type { WordListV3TreeNode } from './word-lists-v3.js';
 import { segmentWordListTitle } from './word-lists.js';
 
@@ -20,8 +21,5 @@ export function displayWordListTitleV3(title: string): string {
 }
 
 export function wordListProgressV3(node: WordListV3TreeNode, streaks: Record<string, number>) {
-  const words = new Set(wordListDescendantWordsV3(node).map(word => word.toUpperCase()));
-  const seen = new Set(Object.keys(streaks).map(word => word.toUpperCase()));
-  return { total: words.size, seen: [...words].filter(word => seen.has(word)).length };
+  return getHeadwordProgress(node.list.lang, streaks).getHeadwordListProgress(wordListDescendantWordsV3(node));
 }
-

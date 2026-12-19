@@ -1,0 +1,29 @@
+import React from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { expect, it, vi } from "vitest";
+
+const state = vi.hoisted(() => ({ streaks: {} as Record<string, number> }));
+vi.mock("./user-word-streaks.js", () => ({
+  useOptionalUserWordStreaksData: () => ({ userWordStreaks: { es: state.streaks, en: state.streaks } }),
+}));
+import { AnnotatedTextView } from "./annotated-text.js";
+
+function render(lang: string, text: string, streaks: Record<string, number>) {
+  state.streaks = streaks;
+  return renderToStaticMarkup(<AnnotatedTextView annotatedText={{
+    lang, lang_text: text, tokens: [{ text, isWord: 1, gloss: "test-translation" }],
+    containsGloss: true, containsPhonetics: false, ref: null, owner_id: null,
+  }} showGlossText="ON_HINT" showGlossEmoji="NEVER" showSpelling="NEVER"
+    enableWordStreaks l10nWordDetailHandler={() => {}} />);
+}
+
+it("shows the gloss after a form penalty despite a strong related spelling", () => {
+  expect(render("es", "rojas", { ROJO: 10, ROJAS: 2 })).not.toContain("test-translation");
+  expect(render("es", "rojas", { ROJO: 10, ROJAS: 1 })).toContain("test-translation");
+  expect(render("es", "rojas", { ROJO: 10 })).toContain("test-translation");
+});
+
+it("allows plural transfer without hiding an irregular form", () => {
+  expect(render("en", "cats", { CAT: 1, CATS: 2 })).not.toContain("test-translation");
+  expect(render("en", "went", { GO: 10, WENT: 2 })).toContain("test-translation");
+});

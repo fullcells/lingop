@@ -968,6 +968,34 @@ const localization = await lingoData.fetchLocalization({
 const annotation = await lingoData.fetchAnnotation({ localization });
 ```
 
+## Spanish and English headword progress
+
+```ts
+import { getHeadwordProgress } from "lingop/core";
+
+const progress = getHeadwordProgress("es", { ROJO: 10, ROJA: 3, ROJAS: 2 });
+progress.headwordCount; // 1
+progress.wordFormCount; // 3
+progress.getWordFormProgress("rojas");
+// ROJO, ROJAS, wordFormStreak 2, headwordStreakTotal 15,
+// sharedStreakTotal 15, effectiveHintStreak 3
+```
+
+Pass a store snapshot, replacing the object on each edit. The read-only view
+is cached by snapshot and language. Keep spelling-level writes, penalties,
+mastery, and review targets on the raw map. Counts include stored zeros.
+Use `getHeadwordListProgress` for list fractions and `getNewHeadwordForms`
+on the previous snapshot to get the first actual spelling of each new headword.
+
+The two tables in `src/data/headword-relationships` contain reviewed uppercase
+spellings. Each headword is implicit and can have both kinds of variants.
+Predictable Spanish adjective agreement and regular noun plurals can contribute
+at most one point in total towards another form’s automatic hint threshold of
+three. Other verified links, including verbs, share the count only. Unmapped
+forms and languages keep exact progress. There is no live suffix matching,
+sense splitting or dictionary request. A whole-spelling choice like grouping
+ROJAS with ROJO applies to every occurrence. FUI and VINO remain independent.
+
 ## User Word Streaks in React and React Native
 
 `UserWordStreaksDataProvider`, `useUserWordStreaksData`, and

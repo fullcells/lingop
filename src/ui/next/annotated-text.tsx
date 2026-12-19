@@ -73,6 +73,7 @@ import { useAnnotatedTextSpeech } from "./annotated-text-speech.js";
 import { useLingopClientDataOrCreate } from "./lingop-client-data-provider.js";
 import type { APIVoiceAccessProfile, ContentContext } from "./speech-synth-tts.js";
 import { useOptionalUserLingoPrefsData } from "./user-lingo-prefs.js";
+import { getEffectiveHintStreak } from "../../core/headword-progress.js";
 import { useOptionalUserWordStreaksData } from "./user-word-streaks.js";
 import type { L10nWordDetailHandler } from "./l10n-word-detail-types.js";
 
@@ -377,12 +378,11 @@ function TokenSpellingAndMainView({
   const showNonCoreSpelling =
     userLingoPrefsData?.showNonCoreSpelling ?? "ALWAYS";
   const userWordStreaks = userWordStreaksData?.userWordStreaks;
-  const wordStreak =
-    userWordStreaks?.[annotatedText.lang]?.[token.text.toUpperCase()] ?? null;
   const isWordUnfamiliar =
     enableWordStreaks &&
     !!userWordStreaksData &&
-    (wordStreak == null || wordStreak < WORD_STREAK_LIMIT_FOR_AUTO_HINT);
+    getEffectiveHintStreak(annotatedText.lang, userWordStreaks?.[annotatedText.lang], token.text) <
+      WORD_STREAK_LIMIT_FOR_AUTO_HINT;
   const mainScriptHasReadingGuide = doesLangMainScriptHaveReadingGuide(
     annotatedText.lang,
   );
@@ -797,12 +797,10 @@ function TokenGlossView({
       ? preparedTipLangGloss ?? enGloss
       : matchingTipLangGloss ?? enGloss;
   const isWordUnfamiliar = (wordSubMorphemes ?? []).some(({ morpheme }) => {
-    const morphemeStreak =
-      userWordStreaks?.[lang]?.[morpheme.toUpperCase()] ?? 0;
     return (
       enableWordStreaks &&
       !!userWordStreaksData &&
-      morphemeStreak < WORD_STREAK_LIMIT_FOR_AUTO_HINT
+      getEffectiveHintStreak(lang, userWordStreaks?.[lang], morpheme) < WORD_STREAK_LIMIT_FOR_AUTO_HINT
     );
   });
   const shouldFetchEmoji =
@@ -1539,14 +1537,12 @@ function LoadedAnnotatedTextViewComponent({
                 // (only root-and-pattern languages like mt have multiple).
                 const isWordUnfamiliar = wordSubMorphemes.some(
                   ({ morpheme }) => {
-                    const morphemeStreak =
-                      userWordStreaks?.[linearizedAText.lang]?.[
-                        morpheme.toUpperCase()
-                      ] ?? 0;
                     return (
                       enableWordStreaks &&
                       !!userWordStreaksData &&
-                      morphemeStreak < WORD_STREAK_LIMIT_FOR_AUTO_HINT
+                      getEffectiveHintStreak(
+                        linearizedAText.lang, userWordStreaks?.[linearizedAText.lang], morpheme,
+                      ) < WORD_STREAK_LIMIT_FOR_AUTO_HINT
                     );
                   },
                 );
