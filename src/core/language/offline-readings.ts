@@ -13,18 +13,26 @@ const placeExceptions: Record<string, string> = {
   沙烏地阿拉伯: "shā wū dì à lā bó",
 };
 
-async function mandarin(text: string, place: boolean): Promise<PhoneticToken> {
+type MandarinLocale = "cmn-hans" | "cmn-hant";
+const mainlandNames: Record<string, string> = {
+  洪都拉斯: "hóng dū lā sī",
+  朝鲜: "cháo xiǎn",
+};
+
+async function mandarin(text: string, place: boolean, lang: MandarinLocale): Promise<PhoneticToken> {
   const { pinyin } = await import("pinyin-pro");
-  const exception = place && placeExceptions[text];
+  const taiwan = lang === "cmn-hant";
+  const exception = place && (taiwan ? placeExceptions : mainlandNames)[text];
   const syllables = exception ? exception.split(" ") :
     pinyin(text, { type: "array", toneSandhi: false });
   return Array.from(text, (ch, i) => {
     let reading = syllables[i];
-    if (place && !exception) reading = placeSyllables[ch] ?? reading;
-    if (ch === "還" && text[i + 1] === "沒") reading = "hái";
-    if (ch === "嗎" && i === text.length - 1) reading = "ma";
-    if (ch === "不" && text[i + 1] === "錯") reading = "bú";
-    if (ch === "一" && /[次個題]/.test(text[i + 1] ?? "")) reading = text[i + 1] === "題" ? "yì" : "yí";
+    if (place && !exception && taiwan) reading = placeSyllables[ch] ?? reading;
+    if (place && !taiwan && ch === "塞") reading = "sài";
+    if (/[還还]/.test(ch) && /[沒没]/.test(text[i + 1] ?? "")) reading = "hái";
+    if (/[嗎吗]/.test(ch) && i === text.length - 1) reading = "ma";
+    if (ch === "不" && /[錯错]/.test(text[i + 1] ?? "")) reading = "bú";
+    if (ch === "一" && /[次個題个题]/.test(text[i + 1] ?? "")) reading = /[題题]/.test(text[i + 1] ?? "") ? "yì" : "yí";
     return reading && reading !== ch ? [ch, reading] : [ch];
   });
 }
@@ -43,17 +51,48 @@ async function spanish(text: string): Promise<PhoneticToken> {
   return [[text, guide.replaceAll("·", "") === text ? guide : text]];
 }
 
+// Load only the selected language. Unlisted words stay unresolved so that
+// a changed upstream spelling can never silently receive a guessed reading.
+const dictionaries = {
+  th: () => import("./data/reading-th.js"),
+  el: () => import("./data/reading-el.js"),
+  mt: () => import("./data/reading-mt.js"),
+  fr: () => import("./data/reading-fr.js"),
+  de: () => import("./data/reading-de.js"),
+};
+export type OfflineLabelLanguage = MandarinLocale | "ko" | "es" | keyof typeof dictionaries;
+
 /** Offline labels and proper names. Punctuation and numbers retain their own
  * boundaries and are never passed to a word-level converter. */
 export async function annotateOfflineLabel(
-  text: string, lang: "cmn-hant" | "ko" | "es", options: { place?: boolean } = {},
+  text: string, lang: OfflineLabelLanguage, options: { place?: boolean } = {},
 ): Promise<AnnotatedToken[]> {
+  if (Object.hasOwn(dictionaries, lang)) {
+    const { default: readings } = await dictionaries[lang as keyof typeof dictionaries]();
+    const tokens: AnnotatedToken[] = [];
+    // An apostrophe can finish a Maltese word (ta’, erġa’). Keep it
+    // attached to the word so it isn't copied into the pronunciation.
+    const word = lang === "mt"
+      ? /([\p{L}\p{M}]+(?:[-’'][\p{L}\p{M}]+)*[’']?)/u
+      : /([\p{L}\p{M}]+(?:[-’'][\p{L}\p{M}]+)*)/u;
+    text.normalize("NFC").split(word).forEach((part, index) => {
+      if (!part) return;
+      if (!(index % 2)) {
+        tokens.push({ text: part, isWord: 0, phoneticToken: null });
+        return;
+      }
+      const key = part.replaceAll("'", "’");
+      const guide = Object.hasOwn(readings, key) && readings[key];
+      tokens.push({ text: part, isWord: 1, phoneticToken: [guide ? [part, guide] : [part]] });
+    });
+    return tokens;
+  }
   const words = lang === "ko" ? /([가-힣]+)/u
-    : lang === "cmn-hant" ? /(\p{Script=Han}+)/u : /([\p{L}\p{M}]+)/u;
+    : lang.startsWith("cmn-") ? /(\p{Script=Han}+)/u : /([\p{L}\p{M}]+)/u;
   return Promise.all(text.normalize("NFC").split(words).map(async (part, i) => {
     if (!(i % 2)) return { text: part, isWord: 0, phoneticToken: null };
     const phoneticToken = lang === "ko" ? await getMainScriptReadingGuideToken(lang, part)
-      : lang === "es" ? await spanish(part) : await mandarin(part, !!options.place);
+      : lang === "es" ? await spanish(part) : await mandarin(part, !!options.place, lang as MandarinLocale);
     return { text: part, isWord: 1, phoneticToken };
   })).then(tokens => tokens.filter(t => t.text));
 }
