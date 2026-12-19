@@ -1,6 +1,6 @@
 {
   "name": "lingop",
-  "version": "0.8.102",
+  "version": "0.8.103",
   "description": "Shared TypeScript code for Lingo web and native apps.",
   "type": "module",
   "exports": {
@@ -170,6 +170,10 @@
     "./speech/browser-voices": {
       "types": "./dist/speech/browser-voices.d.ts",
       "default": "./dist/speech/browser-voices.js"
+    },
+    "./annotation-assets": {
+      "types": "./dist/core/annotation-assets.d.ts",
+      "default": "./dist/core/annotation-assets.js"
     }
   },
   "files": [
@@ -218,7 +222,7 @@
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "pretest": "npm run generate:stroke-data",
     "test": "vitest run",
-    "test:release": "node --test scripts/test-release.mjs",
+    "test:release": "node --test scripts/test-release.mjs scripts/test-annotation-publisher.mjs",
     "release:pack": "npm run build && node scripts/package-release.mjs",
     "release:smoke": "node scripts/smoke-release.mjs"
   },

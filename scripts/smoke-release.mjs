@@ -31,6 +31,8 @@ try {
     import assert from "node:assert/strict";
     import { prepareGlossEmoji, renderGlossEmojiHTML } from "lingop/ui";
     import { GlossEmoji } from "lingop/ui/next";
+    import { loadAnnotationAssets } from "lingop/annotation-assets";
+    assert.equal(typeof loadAnnotationAssets, "function");
     assert.equal(typeof GlossEmoji, "function");
     assert.equal(prepareGlossEmoji("🧭⬆️", { monochrome: true })[1].text, "🡹");
     assert.match(renderGlossEmojiHTML("⬆️"), /heavy-barb-arrow/);

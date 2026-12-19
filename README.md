@@ -2044,3 +2044,37 @@ Pass the result as `preparedSpelling` to the Next or React Native `AnnotatedText
 `getSpellingContent` remains compatible for standalone parts, but cannot infer neighbours that were not passed to it. Sequence consumers should migrate to `getAnnotatedSpelling`; do not concatenate or overwrite their original `phoneticToken` to work around Japanese context.
 
 Word-reading selection (e.g. the reading of 太 in 太巻き) remains the annotation producer's responsibility. Lingop converts the supplied reading; it does not embed vocabulary-specific corrections.
+
+### Local annotation dictionaries
+
+`lingop/annotation-assets` is an opt-in, worker-safe loader for the separate
+Japanese and Cantonese browser engines. Use HTTPS or localhost for Web Crypto.
+Keep a single initialized engine per worker. Stop the worker when switching
+languages. No React provider or Lingop server credentials are required.
+
+```ts
+import { loadAnnotationAssets } from 'lingop/annotation-assets';
+import { createBrowserAnnotator } from 'ja-snap-annotator/browser';
+
+const japanese = await createBrowserAnnotator(await loadAnnotationAssets({
+  language: 'ja',
+  onProgress: progress => postMessage(progress),
+}));
+const tokens = await japanese.annotate('明日は何時に会いましょうか？');
+```
+
+For Cantonese use `yue-snap-annotator/browser` with `language: 'yue'`.
+The loader reports dictionary preparation before engine initialization. Wait
+for the factory to resolve before displaying a ready state. Pass an AbortSignal
+as `signal` to cancel loading. Progress includes both cached and fetched bytes.
+
+Each compatible v1 manifest is checked at most daily on initialization unless
+`refresh: true` is supplied. A failed update falls back to the last complete
+verified IndexedDB pack. Unavailable storage permits a direct download. Each
+pack exposes its version, initial words2 snapshot, notices URL and source.
+The snap engines independently refresh vocabulary using their existing API.
+Expose the notices URL to users and retain the data attribution.
+
+The release workflows pin `scripts/publish-annotation-assets.mjs` to a reviewed
+Lingop commit. It uploads only allowlisted files, verifies bytes, retains an
+immutable manifest per release, then conditionally replaces the live v1 manifest.
