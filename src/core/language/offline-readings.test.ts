@@ -2,6 +2,23 @@ import { expect, it } from "vitest";
 import { annotateOfflineLabel } from "./offline-readings.js";
 
 it.each([
+  ["ms", "Amerika Syarikat", "amerika ʃarikat"],
+  ["ms", "Jepun", "dʒəpun"],
+  ["fil", "Pilipinas", "piliˈpinas"],
+  ["fil", "Mali", "ˈmali"],
+  ["fil", "mali", "maˈliʔ"],
+  ["kk", "Қазақстан", "qɑzɑqstɑn"],
+  ["kk", "Жаңа Зеландия", "ʒɑŋɑ zelɑndija"],
+  ["eu", "Txina", "tʃina"],
+  ["eu", "Suitza", "s̺uits̻a"],
+  ["id", "Jepang", "dʒəpaŋ"],
+  ["id", "Timor-Leste", "timor-leste"],
+  ["uz", "Oʻzbekiston", "ozbekistɒn"],
+  ["uz", "O'zbekiston", "ozbekistɒn"],
+  ["uz", "O‘zbekiston", "ozbekistɒn"],
+  ["uz", "Amerika Qo’shma Shtatlari", "amerika qoʃma ʃtatlari"],
+  ["gl", "Xapón", "ʃaˈpoŋ"],
+  ["gl", "España", "esˈpaɲa"],
   ["cmn-hans", "塞尔维亚", "sài ěr wéi yà"],
   ["cmn-hans", "朝鲜", "cháo xiǎn"],
   ["cmn-hans", "蒙古", "měng gǔ"],

@@ -54,6 +54,13 @@ async function spanish(text: string): Promise<PhoneticToken> {
 // Load only the selected language. Unlisted words stay unresolved so that
 // a changed upstream spelling can never silently receive a guessed reading.
 const dictionaries = {
+  ms: () => import("./data/reading-ms.js"),
+  fil: () => import("./data/reading-fil.js"),
+  kk: () => import("./data/reading-kk.js"),
+  eu: () => import("./data/reading-eu.js"),
+  id: () => import("./data/reading-id.js"),
+  uz: () => import("./data/reading-uz.js"),
+  gl: () => import("./data/reading-gl.js"),
   th: () => import("./data/reading-th.js"),
   el: () => import("./data/reading-el.js"),
   mt: () => import("./data/reading-mt.js"),
@@ -80,14 +87,20 @@ export async function annotateOfflineLabel(
     // attached to the word so it isn't copied into the pronunciation.
     const word = lang === "mt"
       ? /([\p{L}\p{M}]+(?:[-’'][\p{L}\p{M}]+)*[’']?)/u
-      : /([\p{L}\p{M}]+(?:[-’'][\p{L}\p{M}]+)*)/u;
+      : lang === "uz"
+        ? /([\p{L}\p{M}]+(?:[-’‘'][\p{L}\p{M}]+)*)/u
+        : /([\p{L}\p{M}]+(?:[-’'][\p{L}\p{M}]+)*)/u;
     text.normalize("NFC").split(word).forEach((part, index) => {
       if (!part) return;
       if (!(index % 2)) {
         tokens.push({ text: part, isWord: 0, phoneticToken: null });
         return;
       }
-      const key = part.replaceAll("'", "’");
+      // Uzbek oʻ and gʻ are letters. Normalize common keyboard forms
+      // only for lookup, preserving the original spelling in the token.
+      const key = lang === "uz"
+        ? part.replace(/([OoGg])['’‘]/gu, "$1ʻ").replaceAll("'", "’")
+        : part.replaceAll("'", "’");
       const guide = Object.hasOwn(readings, key) && readings[key];
       tokens.push({ text: part, isWord: 1, phoneticToken: [guide ? [part, guide] : [part]] });
     });
