@@ -186,8 +186,11 @@ export function linearizeTemplaticAText(
   ];
   const atext = nonlinearTemplaticAText;
 
-  // Filter out languages that don't use root-and-pattern/nonconsecutive morphology.
-  if (!["mt", "ar", "arz"].includes(atext.lang)) {
+  // Ordinary words (including Maltese labels with IPA) are already linear.
+  // Only a root token can start or finish a nonconsecutive root-pattern pair.
+  const isRoot = (token: AnnotatedToken | undefined): token is AnnotatedToken =>
+    Boolean(token?.isWord && token.text.startsWith("√"));
+  if (!["mt", "ar", "arz"].includes(atext.lang) || !atext.tokens.some(isRoot)) {
     return {
       linearizedAText: atext,
       morphemesPerLinearToken: atext.tokens.map(asMorphemes),
@@ -199,8 +202,6 @@ export function linearizeTemplaticAText(
     );
   }
 
-  const isRoot = (token: AnnotatedToken | undefined): token is AnnotatedToken =>
-    Boolean(token?.isWord && token.text.startsWith("√"));
   const isPattern = (token: AnnotatedToken | undefined): token is AnnotatedToken =>
     Boolean(token?.isWord && token.text.includes("•"));
 

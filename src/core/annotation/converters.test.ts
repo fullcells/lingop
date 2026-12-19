@@ -149,6 +149,17 @@ describe("annotation conversions", () => {
     });
   });
 
+  it("passes through ordinary Maltese words with IPA without reprocessing them as roots", () => {
+    const text: AnnotatedText = {
+      lang: "mt", lang_text: "Malta",
+      tokens: [{ text: "Malta", isWord: 1, phoneticToken: [["Malta", "ˈmaːlta"]] }],
+      containsGloss: false, containsPhonetics: true, ref: null, owner_id: null,
+    };
+    const result = linearizeTemplaticAText(text);
+    expect(result.linearizedAText).toBe(text);
+    expect(result.morphemesPerLinearToken).toEqual([[{ morpheme: "Malta", gloss: "" }]]);
+  });
+
   it("linearizes root-and-pattern annotation tokens", () => {
     const annotatedText: AnnotatedText = {
       lang: "ar",
