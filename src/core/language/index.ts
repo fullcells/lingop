@@ -18,3 +18,4 @@ export * from "./annotation-spelling.js";
 export * from "./english/accents.js";
 export * from "./transient-text-limits.js";
 export * from "./offline-readings.js";
+export * from "./thai-reading-guide.js";

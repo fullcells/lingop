@@ -49,7 +49,7 @@ const readings: Readonly<Record<string, string>> = {
   "iċ-Ċina": "ɪtʃˈtʃiːna",
   "id-Danimarka": "ɪddanɪˈmarka",
   "Idħol": "ˈɪdħɔl",
-  "il-Bahamas": "ɪlbaˈhaːmas",
+  "il-Bahamas": "ɪlbaˈħaːmas",
   "il-Bahrain": "ɪlbaħˈrajn",
   "il-Bangladesh": "ɪlbaŋɡlaˈdɛʃ",
   "il-Belarussja": "ɪlbɛlaˈrussja",
@@ -186,7 +186,7 @@ const readings: Readonly<Record<string, string>> = {
   "Kuba": "ˈkuːba",
   "Kull": "kull",
   "l-Afganistan": "lafɡanɪsˈtaːn",
-  "l-Afrika": "ˈlafrɪka",
+  "l-Afrika": "ˈlaːfrɪka",
   "l-Albanija": "lalbaˈniːja",
   "l-Alġerija": "laldʒɛˈriːja",
   "l-Amerka": "laˈmɛrka",
@@ -216,7 +216,7 @@ const readings: Readonly<Record<string, string>> = {
   "l-Istati": "lɪˈstaːtɪ",
   "l-Italja": "lɪˈtaːlja",
   "l-Iżlanda": "lɪzˈlanda",
-  "l-Iżvezja": "lɪzˈvɛːtsja",
+  "l-Iżvezja": "lɪzˈvɛtsja",
   "l-Iżvizzera": "lɪˈzvɪttsɛra",
   "l-logħba": "lˈlɔːba",
   "l-Oċeanja": "lɔtʃɛˈaːnja",
@@ -297,7 +297,7 @@ const readings: Readonly<Record<string, string>> = {
   "ta’": "taː",
   "Tajbin": "tajˈbiːn",
   "Tajjeb": "ˈtajjɛp",
-  "tal-Avorju": "talˈavɔrju",
+  "tal-Avorju": "talaˈvɔːrju",
   "Tal-għaġeb": "talˈaːdʒɛp",
   "tal-Kongo": "talˈkɔnɡɔ",
   "tal-qari": "talˈʔaːrɪ",
@@ -329,3 +329,19 @@ const readings: Readonly<Record<string, string>> = {
 };
 
 export default readings;
+
+// In these compounds the direction carries the main stress. Keep the
+// citation form of the first word when it occurs on its own (e.g. Sudan).
+export function placeReadings(text: string): Readonly<Record<string, string>> {
+  if (text === "l-Istati Uniti") return { ...readings, Uniti: "juˈniːtɪ" };
+  const north = text.endsWith(" ta’ Fuq");
+  if (!north && !text.endsWith(" t’Isfel")) return readings;
+  const first = text.slice(0, text.indexOf(" "));
+  const head = Object.hasOwn(readings, first) && readings[first];
+  if (!head) return readings;
+  return {
+    ...readings,
+    [first]: head.replace("ˈ", "ˌ"),
+    ...(north ? { "ta’": "ta", Fuq: "ˈfuːʔ" } : {}),
+  };
+}

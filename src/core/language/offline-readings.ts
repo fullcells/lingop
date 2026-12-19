@@ -68,7 +68,13 @@ export async function annotateOfflineLabel(
   text: string, lang: OfflineLabelLanguage, options: { place?: boolean } = {},
 ): Promise<AnnotatedToken[]> {
   if (Object.hasOwn(dictionaries, lang)) {
-    const { default: readings } = await dictionaries[lang as keyof typeof dictionaries]();
+    const lexicon: {
+      default: Readonly<Record<string, string>>;
+      placeReadings?: (text: string) => Readonly<Record<string, string>>;
+    } = await dictionaries[lang as keyof typeof dictionaries]();
+    const readings = options.place && lexicon.placeReadings
+      ? lexicon.placeReadings(text.normalize("NFC").replaceAll("'", "’"))
+      : lexicon.default;
     const tokens: AnnotatedToken[] = [];
     // An apostrophe can finish a Maltese word (ta’, erġa’). Keep it
     // attached to the word so it isn't copied into the pronunciation.

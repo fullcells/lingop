@@ -194,7 +194,7 @@ const readings: Readonly<Record<string, string>> = {
   "Μολδαβία": "molðaˈvia",
   "Μονακό": "monaˈko",
   "Μπανγκλαντές": "baŋɡlaˈdes",
-  "Μπαρμπέιντος": "baɾˈbei̯dos",
+  "Μπαρμπέιντος": "baɾˈbe.idos",
   "Μπαρμπούντα": "baɾˈbuda",
   "Μπαχάμες": "baˈxames",
   "Μπαχρέιν": "baˈxɾei̯n",
