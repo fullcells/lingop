@@ -34,7 +34,7 @@ async function mandarin(text: string, place: boolean): Promise<PhoneticToken> {
 async function spanish(text: string): Promise<PhoneticToken> {
   const { getSyllables } = await import("silabajs");
   const loans: Record<string, string> = {
-    Marshall: "Mar·shall", Liechtenstein: "Liech·ten·stein",
+    Marshall: "Mar·shall",
     Pinyin: "Pin·yin", Zhuyin: "Zhu·yin", Yale: "Yale",
   };
   const parts = getSyllables(text).syllables;

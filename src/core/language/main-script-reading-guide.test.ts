@@ -69,6 +69,11 @@ describe("getMainScriptReadingGuidePart", () => {
 describe("Korean contextual spelling guides", () => {
   it.each([
     ["학교", ["hak", "gyo"]],
+    ["북한", ["buk", "han"]],
+    ["북한산", ["buk", "han", "san"]],
+    ["북한에", ["buk", "ha", "ne"]],
+    ["수북한", ["su", "bu", "kan"]],
+    ["북마케도니아", ["bung", "ma", "ke", "do", "ni", "a"]],
     ["국물", ["gung", "mul"]],
     ["같이", ["ga", "chi"]],
     ["먹어요", ["meo", "geo", "yo"]],
@@ -151,6 +156,12 @@ describe("Korean contextual spelling guides", () => {
     await expect(getMainScriptReadingGuidePart("ko", text.normalize("NFD")))
       .resolves.toEqual([text.normalize("NFD"), expected[1]]);
     await expect(getMainScriptReadingGuideToken("ko", text)).resolves.toEqual([expected]);
+  });
+
+  it("keeps noun boundaries in a mixed Korean phrase", async () => {
+    const text = "한국, 북한, 독일";
+    await expect(getMainScriptReadingGuideToken("ko", text))
+      .resolves.toEqual([[text, "hanguk, bukhan, dogil"]]);
   });
 
   it("preserves affix markers around contextual guides", async () => {

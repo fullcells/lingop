@@ -14,6 +14,8 @@ it.each([
   ["es", "Países Bajos", "Pa·í·ses Ba·jos"],
   ["es", "Guinea-Bisáu", "Gui·ne·a Bi·sáu"],
   ["es", "¡México!", "Mé·xi·co"],
+  ["es", "Liechtenstein", "Liech·tens·tein"],
+  ["es", "Islas Marshall", "Is·las Mar·shall"],
 ] as const)("keeps %s reading guides aligned for %s", async (lang, text, expected) => {
   const tokens = await annotateOfflineLabel(text, lang, { place: true });
   expect(tokens.map(t => t.text).join("")).toBe(text);

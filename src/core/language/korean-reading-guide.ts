@@ -69,9 +69,19 @@ function prepareWord(word: string): string {
   return syllables.join("").replace(/\u11ba(?=\u1112[\u1161\u1162])/gu, "\u11ae").normalize("NFC");
 }
 
+// Revised Romanization §3.1(4) keeps ㅎ after a noun's final ㄱ, even
+// though 북한 is pronounced [부칸]. Split only at the start of the name
+// so 북한산 keeps its h, 수북한 still aspirates, and 한 can link to a vowel.
+// https://www.korean.go.kr/front/mcfaq/mcfaqView.do?mcfaq_seq=6642
+function splitNounBoundaries(text: string): string[] {
+  return text.split(/((?:^|[^가-힣])북)(?=한)/u).filter(Boolean);
+}
+
 /** Avoid Koroman's mutable global dictionary: guides depend only on the input. */
 export function romanizeKorean(text: string): string {
-  return romanize(text.replace(/[가-힣]+/gu, prepareWord), { useCustomDictionary: false });
+  return splitNounBoundaries(text).map(unit =>
+    romanize(unit.replace(/[가-힣]+/gu, prepareWord), { useCustomDictionary: false }),
+  ).join("");
 }
 
 /**
@@ -96,8 +106,9 @@ function prepareFinalIp(text: string): string {
  */
 export function getKoreanSyllableSpellings(text: string): string[] | null {
   if (!/^[가-힣]+$/u.test(text)) return null;
-  const { jamoString } = splitHangulToJamos(prepareWord(text));
-  const pronounced = applyPronunciationRules(jamoString);
+  const units = splitNounBoundaries(text).map(unit => splitHangulToJamos(prepareWord(unit)).jamoString);
+  const jamoString = units.join("");
+  const pronounced = units.map(unit => applyPronunciationRules(unit)).join("");
   // A silent onset may be removed by the ㅎ + ㅇ rule (좋아 → jo / a).
   // In `ll`, the first l is the preceding coda, the second the next onset.
   const syllables = pronounced.match(
