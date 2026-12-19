@@ -1,4 +1,4 @@
-import { setWordStreaksByDelta, setWordStreaksToMin1, setWordStreaksToValue, deleteWordStreaks, type WordStreaksForLang, type UserWordStreaksByLang } from "./user-word-streaks.js";
+import { areWordStreaksDifferent, setWordStreaksByDelta, setWordStreaksToMin1, setWordStreaksToValue, deleteWordStreaks, type WordStreaksForLang, type UserWordStreaksByLang } from "./user-word-streaks.js";
 import type { WordStreaksRemote } from "./user-word-streaks-remote.js";
 
 /** Compatible with AsyncStorage; implementations must atomically replace each key. */
@@ -153,12 +153,20 @@ export function createWordStreaksStore({ storage, namespace = "default", userID 
       });
       if (!active) return;
       const sent = data.languages[lang]!;
-      const words = apply(previous?.word_streaks ?? {}, sent);
-      const committed = hasPending(sent) ? await remote.compareAndSet(lang, previous, words) : previous;
-      if (hasPending(sent) && !committed) continue;
+      const writing = hasPending(sent);
+      const committed = writing
+        ? await remote.compareAndSet(lang, previous, apply(previous?.word_streaks ?? {}, sent))
+        : previous;
+      if (writing && !committed) continue;
       await queue(async () => {
         if (!active) return;
         const current = data.languages[lang]!;
+        // A foreground refresh can confirm the same map. Pending writes still
+        // need their acknowledgement persisted even when the words match.
+        if (!writing && !hasPending(current) && !areWordStreaksDifferent(current.words, committed?.word_streaks ?? {})) {
+          if (snapshot.error) publish();
+          return;
+        }
         const pending = Object.fromEntries(Object.entries(current.pending).filter(([word, change]) => change.revision !== sent.pending[word]?.revision));
         const next = { ...current, pending, clear: current.clear === sent.clear ? 0 : current.clear };
         next.words = apply(committed?.word_streaks ?? {}, next);
@@ -189,6 +197,9 @@ export function createWordStreaksStore({ storage, namespace = "default", userID 
         if (!active) throw new Error("Word-streak account is not active.");
         const entry = data.languages[lang]!;
         const changed = change(entry.words);
+        // A repeated exposure returns the original map. Preserve pending edits
+        // and the snapshot identity without serializing the entire vocabulary.
+        if (onlyIfMissing && changed.words === entry.words) return changed.result;
         if (Object.values(changed.words).some(value => !Number.isFinite(value))) throw new Error("Word streaks must be finite numbers.");
         const revision = data.revision + 1;
         const pending = { ...(clear ? {} : entry.pending) };
@@ -212,9 +223,12 @@ export function createWordStreaksStore({ storage, namespace = "default", userID 
       try { await queue(() => loadLocal(lang)); } catch (error) { report(error); throw error; }
       if (remote) await sync(lang).catch(() => {});
     },
-    async syncAll() {
+    async syncAll(state: "active" | "background" = "active") {
+      if (!remote) return;
       await queue(init);
-      await Promise.all(Object.keys(data.languages).map(sync));
+      const languages = Object.keys(data.languages).filter(lang =>
+        state === "active" || hasPending(data.languages[lang]!));
+      await Promise.all(languages.map(sync));
     },
     syncUserWordStreaks: sync,
     setUserWordStreaksToValue: (lang: string, words: string[], value: number) => mutate(lang, current => ({ words: setWordStreaksToValue(current, words, value), result: undefined }), false, words),

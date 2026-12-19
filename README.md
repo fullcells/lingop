@@ -1013,8 +1013,10 @@ const streakLifecycle = createNativeWordStreaksLifecycle(AppState);
 
 `WordStreaksStorage` needs asynchronous `getItem`, `setItem`, and `removeItem`
 methods; replacing a key must be atomic. `WordStreaksLifecycle` supplies
-`subscribe(listener)` returning an unsubscribe function. Both foreground and
-background events attempt sync for every loaded language. Native apps can also
+`subscribe(listener)` returning an unsubscribe function. Foreground events
+refresh all loaded languages. Background events flush only languages with pending
+changes. Repeated exposures via `setUserWordStreaksToMin1` skip storage, UI
+notifications and sync scheduling when every word is already present. Native apps can also
 call `syncUserWordStreaks(lang)` when network connectivity returns.
 
 ```tsx

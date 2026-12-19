@@ -50,7 +50,7 @@ export function UserWordStreaksDataProvider({ children, focusLang, storage, life
   }, [store, ready, focusLang, authChangeCount]);
   useEffect(() => {
     if (!ready) return;
-    return lifecycle?.subscribe(() => { void store.syncAll().catch(() => {}); });
+    return lifecycle?.subscribe(state => { void store.syncAll(state).catch(() => {}); });
   }, [store, ready, lifecycle]);
   const value = useMemo(() => ({
     ...snapshot,

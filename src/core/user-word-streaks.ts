@@ -102,9 +102,12 @@ export function setWordStreaksToMin1(
   words: string[],
 ): { wordStreaks: WordStreaksForLang; newWords: string[] } {
   const wordStreaks = current ?? {};
-  const WORDS = words.map((word) => word.toUpperCase());
-  const coveredWords = Object.keys(wordStreaks);
-  const newWords = WORDS.filter((WORD) => !coveredWords.includes(WORD));
+  const unseen = new Set<string>();
+  for (const word of words) {
+    const key = word.toUpperCase();
+    if (!Object.hasOwn(wordStreaks, key)) unseen.add(key);
+  }
+  const newWords = [...unseen];
 
   if (newWords.length === 0) return { wordStreaks, newWords };
 

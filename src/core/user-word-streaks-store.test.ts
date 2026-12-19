@@ -44,6 +44,70 @@ it("restores anonymous legacy words and saves every changed language before reso
   expect(second.getSnapshot().userWordStreaks).toEqual({ ja: { CAT: 3 }, yue: { 貓: 5 } });
 });
 
+it("registers each new word once and skips storage and notifications for repeat exposures", async () => {
+  const { storage } = memory();
+  const value = store({ storage });
+  await value.setUserWordStreaksToValue("ja", ["駅"], 10);
+  await value.setUserWordStreaksToValue("ja", ["雨"], 0);
+  const listener = vi.fn();
+  value.subscribe(listener);
+  vi.mocked(storage.setItem).mockClear();
+  expect(await value.setUserWordStreaksToMin1("ja", ["駅", "雨", "猫", "猫", "cat", "CAT"])).toEqual(["猫", "CAT"]);
+  const before = value.getSnapshot();
+  expect(before.userWordStreaks.ja).toEqual({ 駅: 10, 雨: 0, 猫: 1, CAT: 1 });
+  for (let i = 0; i < 100; i++) {
+    expect(await value.setUserWordStreaksToMin1("ja", ["猫", "駅", "雨", "cat"])).toEqual([]);
+  }
+  expect(await value.setUserWordStreaksToMin1("ja", [])).toEqual([]);
+  expect(value.getSnapshot()).toBe(before);
+  expect(storage.setItem).toHaveBeenCalledTimes(1);
+  expect(listener).toHaveBeenCalledTimes(1);
+});
+
+it("keeps a pending learnt change across repeated exposures and does not schedule a clean sync", async () => {
+  vi.useFakeTimers();
+  try {
+    const { storage } = memory();
+    const { remote, rows } = server();
+    const value = store({ storage, remote, userID: "a" });
+    await value.setUserWordStreaksToValue("yue", ["貓"], 10);
+    await value.setUserWordStreaksToMin1("yue", ["貓"]);
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(rows.get("yue")?.word_streaks).toEqual({ 貓: 10 });
+    vi.mocked(storage.setItem).mockClear();
+    await value.setUserWordStreaksToMin1("yue", ["貓"]);
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(storage.setItem).not.toHaveBeenCalled();
+    expect(remote.read).toHaveBeenCalledTimes(1);
+    expect(remote.compareAndSet).toHaveBeenCalledTimes(1);
+  } finally { vi.useRealTimers(); }
+});
+
+it("flushes only pending languages on background and refreshes unchanged words without rewriting them", async () => {
+  const { storage } = memory();
+  const { remote, rows } = server();
+  const value = store({ storage, remote, userID: "a" });
+  await value.setUserWordStreaksToMin1("ja", ["猫"]);
+  await value.syncAll();
+  await value.setUserWordStreaksToMin1("yue", ["貓"]);
+  vi.mocked(remote.read).mockClear();
+  await value.syncAll("background");
+  await value.syncAll("background");
+  expect(remote.read).toHaveBeenCalledExactlyOnceWith("yue");
+  expect(rows.get("yue")?.word_streaks).toEqual({ 貓: 1 });
+
+  vi.mocked(storage.setItem).mockClear();
+  const before = value.getSnapshot();
+  await value.syncAll("active");
+  expect(remote.read).toHaveBeenCalledTimes(3);
+  expect(storage.setItem).not.toHaveBeenCalled();
+  expect(value.getSnapshot()).toBe(before);
+  rows.get("ja")!.word_streaks = { 猫: 10 };
+  await value.syncAll("active");
+  expect(value.getSnapshot().userWordStreaks.ja).toEqual({ 猫: 10 });
+  expect(storage.setItem).toHaveBeenCalledOnce();
+});
+
 it("retains signed-in pending writes across offline failure and restart", async () => {
   const { storage } = memory();
   const { remote, rows } = server();
