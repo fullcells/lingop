@@ -124,20 +124,17 @@ export function WordChipsArrayView({
     };
   }, [isLangCaseSensitive, lang, lingopClient]);
 
+  // A failed read publishes a fresh context object. Only retry on a change
+  // of language, store or availability, never on the error notification.
+  const ensureUserWordStreaksForLang = wordStreaksData?.ensureUserWordStreaksForLang;
+  const needsStreaks = wordStreaksData?.userWordStreaks[lang] === undefined;
   useEffect(() => {
-    if (
-      !showWordStreaks ||
-      !wordStreaksData ||
-      wordStreaksData.userWordStreaks[lang] !== undefined
-    ) {
-      return;
-    }
-    void wordStreaksData
-      .ensureUserWordStreaksForLang(lang)
+    if (!showWordStreaks || !needsStreaks || !ensureUserWordStreaksForLang) return;
+    void ensureUserWordStreaksForLang(lang)
       .catch((error: unknown) => {
         console.warn("Could not load word streaks for the chips.", error);
       });
-  }, [lang, showWordStreaks, wordStreaksData]);
+  }, [lang, showWordStreaks, needsStreaks, ensureUserWordStreaksForLang]);
 
   const displayWords = useMemo(
     () =>

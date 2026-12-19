@@ -1306,23 +1306,18 @@ function LoadedAnnotatedTextViewComponent({
     supabaseClient,
   });
 
-  // Word Streaks
+  // Error snapshots also replace the streak map. Retry on an actual
+  // language or store change, never on each rejected storage read.
+  const needsStreaks = userWordStreaks && !userWordStreaks[linearizedAText.lang];
   useEffect(() => {
-    if (
-      enableWordStreaks &&
-      userWordStreaks &&
-      ensureUserWordStreaksForLang &&
-      !userWordStreaks[linearizedAText.lang]
-    ) {
-      // This starts adding the language to userWordStreaks, whose update calls
-      // this effect again.
-      void ensureUserWordStreaksForLang(linearizedAText.lang);
+    if (enableWordStreaks && needsStreaks && ensureUserWordStreaksForLang) {
+      void ensureUserWordStreaksForLang(linearizedAText.lang).catch(() => {});
     }
   }, [
     enableWordStreaks,
     ensureUserWordStreaksForLang,
     linearizedAText.lang,
-    userWordStreaks,
+    needsStreaks,
   ]);
 
   // Only new inputs invalidate a waiter. Internal completions (spelling,
