@@ -73,7 +73,7 @@ import { useAnnotatedTextSpeech } from "./annotated-text-speech.js";
 import { useLingopClientDataOrCreate } from "./lingop-client-data-provider.js";
 import type { APIVoiceAccessProfile, ContentContext } from "./speech-synth-tts.js";
 import { useOptionalUserLingoPrefsData } from "./user-lingo-prefs.js";
-import { getEffectiveHintStreak } from "../../core/headword-progress.js";
+import { getEffectiveHintStreak, type WordFormHintMode } from "../../core/headword-progress.js";
 import { useOptionalUserWordStreaksData } from "./user-word-streaks.js";
 import type { L10nWordDetailHandler } from "./l10n-word-detail-types.js";
 
@@ -240,6 +240,10 @@ export type AnnotatedTextViewProps = {
    * model; supplied word-detail handlers remain fully interactive.
    */
   enableWordStreaks?: boolean;
+  /** Use exact spelling familiarity for agreement, spelling and conjugation. */
+  wordFormHintMode?: WordFormHintMode;
+  /** Let an exercise own manual help instead of resetting streaks on tap. */
+  onWordHelp?: (wordForm: string) => void;
   /** @deprecated Configure this once on LingopClientDataProvider instead. */
   supabaseClient?: SupabaseLingoDataClient;
 };
@@ -350,6 +354,7 @@ type TokenSpellingAndMainViewProps = {
   annotatedText: AnnotatedText;
   astyle: ResolvedAnnotatedTextStyle;
   enableWordStreaks: boolean;
+  wordFormHintMode: WordFormHintMode;
   l10nWordDetailHandler?: AnnotatedTextViewProps["l10nWordDetailHandler"];
   mainLangFont: string | undefined;
   showMainTextReadingGuide: boolean;
@@ -365,6 +370,7 @@ function TokenSpellingAndMainView({
   annotatedText,
   astyle,
   enableWordStreaks,
+  wordFormHintMode,
   l10nWordDetailHandler,
   mainLangFont,
   showMainTextReadingGuide,
@@ -381,7 +387,7 @@ function TokenSpellingAndMainView({
   const isWordUnfamiliar =
     enableWordStreaks &&
     !!userWordStreaksData &&
-    getEffectiveHintStreak(annotatedText.lang, userWordStreaks?.[annotatedText.lang], token.text) <
+    getEffectiveHintStreak(annotatedText.lang, userWordStreaks?.[annotatedText.lang], token.text, wordFormHintMode) <
       WORD_STREAK_LIMIT_FOR_AUTO_HINT;
   const mainScriptHasReadingGuide = doesLangMainScriptHaveReadingGuide(
     annotatedText.lang,
@@ -726,6 +732,7 @@ type TokenGlossViewProps = {
   lang: string;
   lingopClient: LingoDataClient;
   enableWordStreaks: boolean;
+  wordFormHintMode: WordFormHintMode;
   l10nWordDetailHandler?: AnnotatedTextViewProps["l10nWordDetailHandler"];
   localShouldFadeNonCoreWords: boolean;
   token: AnnotatedToken;
@@ -748,6 +755,7 @@ function TokenGlossView({
   lang,
   lingopClient,
   enableWordStreaks,
+  wordFormHintMode,
   l10nWordDetailHandler,
   localShouldFadeNonCoreWords,
   token,
@@ -800,7 +808,7 @@ function TokenGlossView({
     return (
       enableWordStreaks &&
       !!userWordStreaksData &&
-      getEffectiveHintStreak(lang, userWordStreaks?.[lang], morpheme) < WORD_STREAK_LIMIT_FOR_AUTO_HINT
+      getEffectiveHintStreak(lang, userWordStreaks?.[lang], morpheme, wordFormHintMode) < WORD_STREAK_LIMIT_FOR_AUTO_HINT
     );
   });
   const shouldFetchEmoji =
@@ -1088,6 +1096,8 @@ function LoadedAnnotatedTextViewComponent({
   shouldPreloadSpeech = false,
   l10nWordDetailHandler,
   enableWordStreaks = true,
+  wordFormHintMode = "comprehension",
+  onWordHelp,
   supabaseClient,
 }: LoadedAnnotatedTextViewProps, ref: ForwardedRef<AnnotatedTextViewHandle>): ReactNode {
   // Keep SSR and first hydration render identical; estimate once after mount.
@@ -1324,7 +1334,7 @@ function LoadedAnnotatedTextViewComponent({
     astyle, resolvedShowMainText, resolvedShowSpelling, resolvedShowGlossText, resolvedShowGlossEmoji,
     resolvedShowMainTextReadingGuide, resolvedShouldFadeNonCoreWords, glossTextTipLang, isEmojiBlackWhite,
     showTokenGlossPrefix_TO__, showActionPlayAudio, actionsPlacement, colorEmojiFontIsNoto,
-    enableWordStreaks, !!activeWordDetailHandler, nonCoreWordsFadeOpacity,
+    enableWordStreaks, wordFormHintMode, !!activeWordDetailHandler, nonCoreWordsFadeOpacity,
   ]);
   const readiness = useMemo(createViewReadiness, [
     linearizedAText, spellingFormatSignature, validPreparedSpelling, presentation,
@@ -1541,7 +1551,7 @@ function LoadedAnnotatedTextViewComponent({
                       enableWordStreaks &&
                       !!userWordStreaksData &&
                       getEffectiveHintStreak(
-                        linearizedAText.lang, userWordStreaks?.[linearizedAText.lang], morpheme,
+                        linearizedAText.lang, userWordStreaks?.[linearizedAText.lang], morpheme, wordFormHintMode,
                       ) < WORD_STREAK_LIMIT_FOR_AUTO_HINT
                     );
                   },
@@ -1616,7 +1626,8 @@ function LoadedAnnotatedTextViewComponent({
                       activeWordDetailHandler && isWordToken(token)
                         ? (event) => {
                             event.stopPropagation();
-                            if (!enableWordStreaks) {
+                            if (!enableWordStreaks || onWordHelp) {
+                              onWordHelp?.(token.text);
                               activeWordDetailHandler(
                                 linearizedAText,
                                 index,
@@ -1671,6 +1682,7 @@ function LoadedAnnotatedTextViewComponent({
                         annotatedText={linearizedAText}
                         astyle={astyle}
                         enableWordStreaks={enableWordStreaks}
+                        wordFormHintMode={wordFormHintMode}
                         l10nWordDetailHandler={activeWordDetailHandler}
                         mainLangFont={mainLangFont}
                         showMainTextReadingGuide={
@@ -1703,6 +1715,7 @@ function LoadedAnnotatedTextViewComponent({
                           lang={linearizedAText.lang}
                           lingopClient={lingopClient}
                           enableWordStreaks={enableWordStreaks}
+                          wordFormHintMode={wordFormHintMode}
                           l10nWordDetailHandler={activeWordDetailHandler}
                           localShouldFadeNonCoreWords={
                             resolvedShouldFadeNonCoreWords

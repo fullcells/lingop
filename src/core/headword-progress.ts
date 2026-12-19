@@ -38,6 +38,18 @@ const relationships = new Map([
   ["en", indexRelationships(englishHeadwords)],
 ]);
 
+export type WordFormHintMode = "comprehension" | "form";
+
+export function supportsHeadwordProgress(lang: string) {
+  return relationships.has(lang);
+}
+
+export type EncounteredHeadword = {
+  headword: string;
+  headwordStreakTotal: number;
+  wordForms: readonly string[];
+};
+
 function buildHeadwordProgress(lang: string, wordStreaks: Readonly<WordStreaksForLang>) {
   const index = relationships.get(lang);
   const formStreaks = new Map<string, number>();
@@ -99,7 +111,30 @@ function buildHeadwordProgress(lang: string, wordStreaks: Readonly<WordStreaksFo
     return { total: headwords.size, seen };
   }
 
+  // Only allocate the vocabulary view when a learner opens it.
+  let groups: EncounteredHeadword[] | undefined;
+  function getEncounteredHeadwords(search = ""): readonly EncounteredHeadword[] {
+    if (!groups) {
+      const grouped = new Map<string, string[]>();
+      for (const form of formStreaks.keys()) {
+        const headword = getHeadword(form);
+        const forms = grouped.get(headword) ?? [];
+        forms.push(form);
+        grouped.set(headword, forms);
+      }
+      const compare = new Intl.Collator(relationships.has(lang) ? lang : "en").compare;
+      groups = [...grouped].sort(([a], [b]) => compare(a, b)).map(([headword, forms]) => ({
+        headword, headwordStreakTotal: headwordTotals.get(headword) ?? 0,
+        wordForms: forms.sort(compare),
+      }));
+    }
+    const query = search.trim().toUpperCase();
+    return query ? groups.filter(group => group.headword.includes(query) ||
+      group.wordForms.some(form => form.includes(query))) : groups;
+  }
+
   return {
+    getEncounteredHeadwords,
     headwordCount: headwordTotals.size,
     wordFormCount: formStreaks.size,
     getHeadword, hasSeenHeadword, getWordFormProgress,
@@ -128,8 +163,9 @@ export function getHeadwordProgress(lang: string, wordStreaks: Readonly<WordStre
 /** For automatic hints only. Scoring, mastery and edit controls use the raw map. */
 export function getEffectiveHintStreak(
   lang: string, wordStreaks: Readonly<WordStreaksForLang> | undefined, wordForm: string,
+  mode: WordFormHintMode = "comprehension",
 ) {
   if (!wordStreaks) return 0;
-  if (!relationships.has(lang)) return wordStreaks[wordForm.toUpperCase()] ?? 0;
+  if (mode === "form" || !relationships.has(lang)) return wordStreaks[wordForm.toUpperCase()] ?? 0;
   return getHeadwordProgress(lang, wordStreaks).getWordFormProgress(wordForm).effectiveHintStreak;
 }

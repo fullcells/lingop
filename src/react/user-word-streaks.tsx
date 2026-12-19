@@ -12,7 +12,7 @@ export type UserWordStreaksSupabaseClient = SupabaseClientLike;
 type Store = ReturnType<typeof createWordStreaksStore>;
 export type UserWordStreaksDataContextType = Pick<Store,
   "ensureUserWordStreaksForLang" | "setUserWordStreaksByDelta" | "setUserWordStreaksToValue" |
-  "setUserWordStreaksToMin1" | "deleteUserWordStreaks" | "deleteAllUserWordStreaksForLang" | "syncUserWordStreaks"
+  "recordWordFormAttempts" | "setUserWordStreaksToMin1" | "deleteUserWordStreaks" | "deleteAllUserWordStreaksForLang" | "syncUserWordStreaks"
 > & ReturnType<Store["getSnapshot"]>;
 export type UserWordStreaksDataProviderProps = {
   children: ReactNode;
@@ -57,6 +57,7 @@ export function UserWordStreaksDataProvider({ children, focusLang, storage, life
     ensureUserWordStreaksForLang: store.ensureUserWordStreaksForLang,
     setUserWordStreaksByDelta: store.setUserWordStreaksByDelta,
     setUserWordStreaksToValue: store.setUserWordStreaksToValue,
+    recordWordFormAttempts: store.recordWordFormAttempts,
     setUserWordStreaksToMin1: store.setUserWordStreaksToMin1,
     deleteUserWordStreaks: store.deleteUserWordStreaks,
     deleteAllUserWordStreaksForLang: store.deleteAllUserWordStreaksForLang,

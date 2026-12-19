@@ -11,6 +11,7 @@ import React, {
   type ReactNode,
 } from "react";
 
+import type { EncounteredHeadword } from "../../core/headword-progress.js";
 import { getLang, getLangScript } from "../../core/language/index.js";
 import { WORD_STREAKS_MASTERY_THRESHOLD } from "../../core/word-lists.js";
 import { useOAT } from "../../oat/react/index.js";
@@ -29,7 +30,8 @@ export type L10nWordTapHandler = (
 ) => void;
 
 export type WordChipsArrayViewProps = {
-  words: readonly string[];
+  /** Pass getEncounteredHeadwords() to show totals and exact streaks together. */
+  words: readonly string[] | readonly EncounteredHeadword[];
   /** Language of the displayed words (normally the current focus language). */
   lang: string;
   /** Interface language used by the built-in word-details popover. */
@@ -136,17 +138,8 @@ export function WordChipsArrayView({
       });
   }, [lang, showWordStreaks, needsStreaks, ensureUserWordStreaksForLang]);
 
-  const displayWords = useMemo(
-    () =>
-      words.map((word) =>
-        resolveWordDisplayCase({
-          word,
-          isLangCaseSensitive,
-          canonicalWordCases,
-        }),
-      ),
-    [canonicalWordCases, isLangCaseSensitive, words],
-  );
+  const displayCase = (word: string) =>
+    resolveWordDisplayCase({ word, isLangCaseSensitive, canonicalWordCases });
 
   const handleWordTap = useCallback<L10nWordTapHandler>(
     (word, event) => {
@@ -206,6 +199,20 @@ export function WordChipsArrayView({
     await wordStreaksData.deleteUserWordStreaks(lang, [streakSelection.word]);
   }
 
+  function renderChip(word: string, index: number, grouped: boolean) {
+    return (
+      <WordChip
+        key={`${word}-${index}`}
+        word={displayCase(word)}
+        wordStreakCount={wordStreaksData?.userWordStreaks[lang]?.[word.toUpperCase()] ?? 0}
+        showWordStreaks={showWordStreaks && Boolean(wordStreaksData)}
+        grouped={grouped}
+        onWordTap={handleWordTap}
+        onStreakTap={handleStreakTap}
+      />
+    );
+  }
+
   return (
     <>
       <div
@@ -213,7 +220,7 @@ export function WordChipsArrayView({
         lang={lang}
         {...(langScript?.is_ltr === false ? { dir: "rtl" } : {})}
       >
-        {displayWords.length === 0 && (
+        {words.length === 0 && (
           <div className="lingop-word-chips-array__empty">
             0 {OAT("Words")}
           </div>
@@ -223,18 +230,18 @@ export function WordChipsArrayView({
         still benefit from paging or virtualization. Chips now render
         immediately and share one streak popover, avoiding the old per-chip
         controller cost and the plain-text-to-chip replacement. */}
-        {displayWords.map((word, index) => (
-          <WordChip
-            key={`${words[index]?.toUpperCase() ?? word.toUpperCase()}-${index}`}
-            word={word}
-            wordStreakCount={
-              wordStreaksData?.userWordStreaks[lang]?.[word.toUpperCase()] ?? 0
-            }
-            showWordStreaks={showWordStreaks && Boolean(wordStreaksData)}
-            onWordTap={handleWordTap}
-            onStreakTap={handleStreakTap}
-          />
-        ))}
+        {words.map((item, index) => {
+          if (typeof item === "string") return renderChip(item, index, false);
+          return (
+            <section key={item.headword} className="lingop-headword">
+              <div className="lingop-headword__summary">
+                <strong>{displayCase(item.headword)}</strong>
+                <span lang={guiLang}>Σ {OAT("Word Streaks")} · {item.headwordStreakTotal}</span>
+              </div>
+              {item.wordForms.map((form, i) => renderChip(form, i, true))}
+            </section>
+          );
+        })}
       </div>
 
       {!onL10nWordTap && wordDetailPopover.PopoverComponent}
@@ -315,12 +322,14 @@ const WordChip = memo(function WordChip({
   word,
   wordStreakCount,
   showWordStreaks,
+  grouped,
   onWordTap,
   onStreakTap,
 }: {
   word: string;
   wordStreakCount: number;
   showWordStreaks: boolean;
+  grouped: boolean;
   onWordTap: L10nWordTapHandler;
   onStreakTap: (word: string, event: MouseEvent<HTMLElement>) => void;
 }) {
@@ -331,7 +340,7 @@ const WordChip = memo(function WordChip({
   if (wordStreakCount >= WORD_STREAKS_MASTERY_THRESHOLD) {
     learningState = "MASTERED";
   }
-  const wordStreakPrint = String(Math.min(99, wordStreakCount)).padStart(2, "0");
+  const wordStreakPrint = grouped ? String(wordStreakCount) : String(Math.min(99, wordStreakCount)).padStart(2, "0");
 
   return (
     <span className="lingop-word-chip">
@@ -346,6 +355,9 @@ const WordChip = memo(function WordChip({
       {/* The mastery indicator began as a temporary way to prove that vocab
       streak updates were connected. It remains a compact direct control, but
       its controller is now shared by the array rather than mounted per chip. */}
+      {grouped && !showWordStreaks && (
+        <span className="lingop-word-chip__score">{wordStreakCount}</span>
+      )}
       {showWordStreaks && (
         <button
           type="button"

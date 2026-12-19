@@ -996,6 +996,21 @@ forms and languages keep exact progress. There is no live suffix matching,
 sense splitting or dictionary request. A whole-spelling choice like grouping
 ROJAS with ROJO applies to every occurrence. FUI and VINO remain independent.
 
+For ES and EN, submit the first checked answer once via
+`recordWordFormAttempts(lang, attempts)`. Grade each tested spelling as
+`correct` (+1 to 100), `incorrect` (−5 to a floor of 1 for positive scores)
+or `assisted` (no increment). Include incidental prompt forms as `exposure`
+and leave distractors out. A first encounter starts at 1. Repeated spellings
+are graded once and a miss wins. Retries only resolve the exercise.
+Use `onWordHelp` on AnnotatedTextView to handle lookups without a streak
+reset. Use `wordFormHintMode="form"` for exact recall, or leave the
+comprehension default for the one-point hint allowance.
+
+Pass `progress.getEncounteredHeadwords(search)` to WordChipsArrayView's
+`words` prop. Searching any encountered form or its headword keeps the
+family visible. The sum includes count-only forms like WENT and can exceed
+100. It never controls hints, mastery or edits.
+
 ## User Word Streaks in React and React Native
 
 `UserWordStreaksDataProvider`, `useUserWordStreaksData`, and

@@ -6,6 +6,7 @@ export * from "./binder-docs-order.js";
 export * from "./emojify.js";
 export * from "./hanchar-decomposition.js";
 export * from "./headword-progress.js";
+export * from "./word-form-attempts.js";
 export * from "./language/index.js";
 export * from "./lingo-data-client.js";
 export * from "./misc.js";

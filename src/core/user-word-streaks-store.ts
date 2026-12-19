@@ -1,3 +1,4 @@
+import { applyWordFormAttempts, type WordFormAttempt } from "./word-form-attempts.js";
 import { areWordStreaksDifferent, setWordStreaksByDelta, setWordStreaksToMin1, setWordStreaksToValue, deleteWordStreaks, type WordStreaksForLang, type UserWordStreaksByLang } from "./user-word-streaks.js";
 import type { WordStreaksRemote } from "./user-word-streaks-remote.js";
 
@@ -188,7 +189,7 @@ export function createWordStreaksStore({ storage, namespace = "default", userID 
     syncing.set(lang, work);
     return work;
   }
-  async function mutate<T>(rawLang: string, change: (words: WordStreaksForLang) => { words: WordStreaksForLang; result: T }, clear = false, touched: string[] = [], onlyIfMissing = false): Promise<T> {
+  async function mutate<T>(rawLang: string, change: (words: WordStreaksForLang) => { words: WordStreaksForLang; result: T; newWordForms?: ReadonlySet<string> }, clear = false, touched: string[] = [], onlyIfMissing = false): Promise<T> {
     const lang = normalizeLang(rawLang);
     try {
       return await queue(async () => {
@@ -199,12 +200,12 @@ export function createWordStreaksStore({ storage, namespace = "default", userID 
         const changed = change(entry.words);
         // A repeated exposure returns the original map. Preserve pending edits
         // and the snapshot identity without serializing the entire vocabulary.
-        if (onlyIfMissing && changed.words === entry.words) return changed.result;
+        if (!clear && !touched.length && changed.words === entry.words) return changed.result;
         if (Object.values(changed.words).some(value => !Number.isFinite(value))) throw new Error("Word streaks must be finite numbers.");
         const revision = data.revision + 1;
         const pending = { ...(clear ? {} : entry.pending) };
         for (const word of new Set([...Object.keys(entry.words), ...Object.keys(changed.words), ...touched.map(word => word.toUpperCase())])) {
-          if (entry.words[word] !== changed.words[word] || touched.some(value => value.toUpperCase() === word)) pending[word] = { value: changed.words[word] ?? null, revision, ...(onlyIfMissing ? { onlyIfMissing: true } : {}) };
+          if (entry.words[word] !== changed.words[word] || touched.some(value => value.toUpperCase() === word)) pending[word] = { value: changed.words[word] ?? null, revision, ...(onlyIfMissing || changed.newWordForms?.has(word) ? { onlyIfMissing: true } : {}) };
         }
         const next = { ...entry, words: changed.words, pending: remote ? pending : {}, clear: remote ? (clear ? revision : entry.clear) : 0 };
         await persist({ ...data, revision, languages: { ...data.languages, [lang]: next } });
@@ -231,6 +232,11 @@ export function createWordStreaksStore({ storage, namespace = "default", userID 
       await Promise.all(languages.map(sync));
     },
     syncUserWordStreaks: sync,
+    recordWordFormAttempts: (lang: string, attempts: readonly WordFormAttempt[]) => mutate(lang, current => {
+      const { words, newWordForms } = applyWordFormAttempts(current, attempts);
+      // Never overwrite a newer remote score with the initial encounter value.
+      return { words, result: newWordForms, newWordForms: new Set(newWordForms) };
+    }),
     setUserWordStreaksToValue: (lang: string, words: string[], value: number) => mutate(lang, current => ({ words: setWordStreaksToValue(current, words, value), result: undefined }), false, words),
     setUserWordStreaksByDelta: (lang: string, deltas: { word: string; streakDelta: number }[]) => mutate(lang, current => ({ words: setWordStreaksByDelta(current, deltas), result: undefined }), false, deltas.map(item => item.word)),
     setUserWordStreaksToMin1: (lang: string, words: string[]) => mutate(lang, current => { const result = setWordStreaksToMin1(current, words); return { words: result.wordStreaks, result: result.newWords }; }, false, [], true),

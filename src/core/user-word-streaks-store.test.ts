@@ -274,3 +274,23 @@ it("resumes guest cleanup after interruption without losing the account copy", a
   expect(values.has("USER_VOCAB_STREAKS_ja")).toBe(false);
   expect(rows.get("ja")?.word_streaks).toEqual({ CAT: 3 });
 });
+
+it("grades first attempts against the latest snapshot and preserves concurrent encounters", async () => {
+  const { storage } = memory();
+  const { remote, rows } = server();
+  const value = store({ storage, remote, userID: "a" });
+  await value.setUserWordStreaksToValue("es", ["rojo", "rojas"], 100);
+  await value.syncUserWordStreaks("es");
+  const attempts = [
+    { wordForm: "rojas", result: "incorrect" },
+    { wordForm: "ROJAS", result: "correct" },
+    { wordForm: "rojo", result: "exposure" },
+    { wordForm: "roja", result: "exposure" },
+  ] as const;
+  expect(await value.recordWordFormAttempts("es", attempts)).toEqual(["ROJA"]);
+  expect(value.getSnapshot().userWordStreaks.es).toEqual({ ROJAS: 95, ROJO: 100, ROJA: 1 });
+  const previous = rows.get("es")!;
+  rows.set("es", { ...previous, updated_at: "other", word_streaks: { ...previous.word_streaks, ROJA: 12 } });
+  await value.syncUserWordStreaks("es");
+  expect(rows.get("es")?.word_streaks).toEqual({ ROJAS: 95, ROJO: 100, ROJA: 12 });
+});

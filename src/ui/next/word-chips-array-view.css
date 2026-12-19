@@ -231,3 +231,35 @@
     transition-duration: 0ms !important;
   }
 }
+
+.lingop-headword {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.375rem;
+  width: 100%;
+  padding-block: 0.625rem;
+  border-bottom: 1px solid #94a3b844;
+}
+
+.lingop-headword__summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem;
+  width: 100%;
+  overflow-wrap: anywhere;
+}
+
+.lingop-headword__summary span,
+.lingop-word-chip__score {
+  font-size: 0.8125rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.lingop-word-chip__score {
+  display: flex;
+  align-items: center;
+  background: #edf2f7;
+  padding-inline: 0.75rem;
+}

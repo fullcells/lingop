@@ -8,13 +8,13 @@ vi.mock("./user-word-streaks.js", () => ({
 }));
 import { AnnotatedTextView } from "./annotated-text.js";
 
-function render(lang: string, text: string, streaks: Record<string, number>) {
+function render(lang: string, text: string, streaks: Record<string, number>, mode: "form" | "comprehension" = "comprehension") {
   state.streaks = streaks;
   return renderToStaticMarkup(<AnnotatedTextView annotatedText={{
     lang, lang_text: text, tokens: [{ text, isWord: 1, gloss: "test-translation" }],
     containsGloss: true, containsPhonetics: false, ref: null, owner_id: null,
   }} showGlossText="ON_HINT" showGlossEmoji="NEVER" showSpelling="NEVER"
-    enableWordStreaks l10nWordDetailHandler={() => {}} />);
+    enableWordStreaks wordFormHintMode={mode} l10nWordDetailHandler={() => {}} />);
 }
 
 it("shows the gloss after a form penalty despite a strong related spelling", () => {
@@ -31,4 +31,10 @@ it("allows plural transfer without hiding an irregular form", () => {
 it("keeps a hint for watches until that spelling reaches three on its own", () => {
   expect(render("en", "watches", { WATCH: 1, WATCHES: 2 })).toContain("test-translation");
   expect(render("en", "watches", { WATCH: 1, WATCHES: 3 })).not.toContain("test-translation");
+});
+
+it("keeps exact-form hints visible for spelling and agreement", () => {
+  expect(render("es", "rojas", { ROJO: 90, ROJAS: 2 }, "form")).toContain("test-translation");
+  expect(render("en", "cats", { CAT: 90, CATS: 2 }, "form")).toContain("test-translation");
+  expect(render("en", "cats", { CAT: 90, CATS: 3 }, "form")).not.toContain("test-translation");
 });
