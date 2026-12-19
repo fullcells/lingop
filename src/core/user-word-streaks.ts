@@ -1,3 +1,5 @@
+import { canonicalStreaks, wordFormKey } from "./word-form-key.js";
+import { nextStreak } from "./word-form-attempts.js";
 import {
   asSupabaseRuntimeClient,
   type SupabaseClientLike,
@@ -63,8 +65,8 @@ export function setWordStreaksToValue(
   streakValue: number,
 ): WordStreaksForLang {
   return {
-    ...current,
-    ...Object.fromEntries(words.map((word) => [word.toUpperCase(), streakValue])),
+    ...canonicalStreaks(current ?? {}),
+    ...Object.fromEntries(words.map((word) => [wordFormKey(word), streakValue])),
   };
 }
 
@@ -72,13 +74,11 @@ export function setWordStreaksByDelta(
   current: WordStreaksForLang | undefined,
   wordStreakDeltas: { word: string; streakDelta: number }[],
 ): WordStreaksForLang {
-  const updatedLang = { ...current };
+  const updatedLang = { ...canonicalStreaks(current ?? {}) };
 
   for (const { word, streakDelta } of wordStreakDeltas) {
-    const WORD = word.toUpperCase();
-    let streakValue = (updatedLang[WORD] ?? 0) + streakDelta;
-    streakValue = Math.max(0, Math.min(100, streakValue));
-    updatedLang[WORD] = streakValue;
+    const WORD = wordFormKey(word);
+    updatedLang[WORD] = nextStreak(updatedLang[WORD], streakDelta);
   }
 
   return updatedLang;
@@ -89,10 +89,10 @@ export function deleteWordStreaks(
   words: string[],
 ): WordStreaksForLang {
   // Deletes all Words that case-insensitively match.
-  const normalizedWords = new Set(words.map((word) => word.toUpperCase()));
+  const normalizedWords = new Set(words.map((word) => wordFormKey(word)));
   return Object.fromEntries(
-    Object.entries(current ?? {}).filter(
-      ([word]) => !normalizedWords.has(word.toUpperCase()),
+    Object.entries(canonicalStreaks(current ?? {})).filter(
+      ([word]) => !normalizedWords.has(wordFormKey(word)),
     ),
   );
 }
@@ -101,10 +101,10 @@ export function setWordStreaksToMin1(
   current: WordStreaksForLang | undefined,
   words: string[],
 ): { wordStreaks: WordStreaksForLang; newWords: string[] } {
-  const wordStreaks = current ?? {};
+  const wordStreaks = canonicalStreaks(current ?? {});
   const unseen = new Set<string>();
   for (const word of words) {
-    const key = word.toUpperCase();
+    const key = wordFormKey(word);
     if (!Object.hasOwn(wordStreaks, key)) unseen.add(key);
   }
   const newWords = [...unseen];
@@ -163,7 +163,7 @@ export async function getSBUserWordStreaksForLang({
   }
 
   const row = data?.[0];
-  return isSBUserWordStreaks(row) ? row : null;
+  return isSBUserWordStreaks(row) ? { ...row, word_streaks: canonicalStreaks(row.word_streaks) } : null;
 }
 
 export async function upsertSBUserWordStreaksForLang({
@@ -195,7 +195,7 @@ export async function upsertSBUserWordStreaksForLang({
   const row: SBUserWordStreaks = {
     user_id: userID,
     lang,
-    word_streaks: wordStreaks,
+    word_streaks: canonicalStreaks(wordStreaks),
     updated_at: new Date().toISOString(),
   };
 

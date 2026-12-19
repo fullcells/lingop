@@ -1,3 +1,4 @@
+import { wordFormKey } from "../core/word-form-key.js";
 import type { SBWordRow2 } from "../core/sb-words.js";
 
 /** Build the case-insensitive lookup used to restore stored uppercase words. */
@@ -7,7 +8,7 @@ export function buildCanonicalWordCaseMap(
   const wordCases: Record<string, string> = {};
 
   for (const { word } of rows) {
-    const upperWord = word.toUpperCase();
+    const upperWord = wordFormKey(word);
     const existingWord = wordCases[upperWord];
     if (!existingWord) {
       wordCases[upperWord] = word;
@@ -31,5 +32,5 @@ export function resolveWordDisplayCase({
   canonicalWordCases: Record<string, string> | null;
 }): string {
   if (!isLangCaseSensitive) return word;
-  return canonicalWordCases?.[word.toUpperCase()] ?? word.toLowerCase();
+  return canonicalWordCases?.[wordFormKey(word)] ?? word.toLowerCase();
 }

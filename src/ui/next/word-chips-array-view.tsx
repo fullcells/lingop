@@ -1,5 +1,6 @@
 "use client";
 
+import { wordFormKey } from "../../core/word-form-key.js";
 import React, {
   memo,
   useCallback,
@@ -180,7 +181,7 @@ export function WordChipsArrayView({
 
   const streakCount = streakSelection
     ? (wordStreaksData?.userWordStreaks[lang]?.[
-        streakSelection.word.toUpperCase()
+        wordFormKey(streakSelection.word)
       ] ?? 0)
     : 0;
 
@@ -204,7 +205,7 @@ export function WordChipsArrayView({
       <WordChip
         key={`${word}-${index}`}
         word={displayCase(word)}
-        wordStreakCount={wordStreaksData?.userWordStreaks[lang]?.[word.toUpperCase()] ?? 0}
+        wordStreakCount={wordStreaksData?.userWordStreaks[lang]?.[wordFormKey(word)] ?? 0}
         showWordStreaks={showWordStreaks && Boolean(wordStreaksData)}
         grouped={grouped}
         onWordTap={handleWordTap}

@@ -104,3 +104,20 @@ describe("headword progress", () => {
     });
   }
 });
+
+it("uses one NFC score per spelling across search, hints, lists, edits and resets", () => {
+  const raw = Object.freeze({ "HABLO\u0301": 9, "habló": 3, HABLO: 2, HABLÓ: 4 });
+  const p = getHeadwordProgress("es", raw);
+  expect(p.getEncounteredHeadwords(" hablo\u0301 ")).toEqual([
+    { headword: "HABLAR", headwordStreakTotal: 11, wordForms: ["HABLO", "HABLÓ"] },
+  ]);
+  expect(p.getWordFormProgress("hablo\u0301")).toMatchObject({ wordForm: "HABLÓ", wordFormStreak: 9 });
+  expect(p.getHeadwordListProgress(["hablo\u0301", "hablo", "habló"])).toEqual({ seen: 1, total: 1 });
+  expect(getEffectiveHintStreak("es", raw, "hablo\u0301", "form")).toBe(9);
+  expect(getEffectiveHintStreak("es", raw, "hablo", "form")).toBe(2);
+  expect(setWordStreaksToValue(raw, ["hablo\u0301"], 0)).toEqual({ HABLÓ: 0, HABLO: 2 });
+  expect(setWordStreaksByDelta(raw, [{ word: "habló", streakDelta: -5 }])).toEqual({ HABLÓ: 4, HABLO: 2 });
+  expect(deleteWordStreaks(raw, ["hablo\u0301"])).toEqual({ HABLO: 2 });
+  expect(getHeadwordProgress("es", { SI: 1, SÍ: 2, ANO: 1, AÑO: 2 }).wordFormCount).toBe(4);
+  expect(getHeadwordProgress("ko", { 가: 2, "가": 6 }).wordFormCount).toBe(1);
+});

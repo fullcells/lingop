@@ -1,3 +1,4 @@
+import { canonicalStreaks, wordFormKey } from "./word-form-key.js";
 import { englishHeadwords } from "../data/headword-relationships/en.js";
 import { spanishHeadwords } from "../data/headword-relationships/es.js";
 import type { WordStreaksForLang } from "./user-word-streaks.js";
@@ -18,7 +19,7 @@ function indexRelationships(data: HeadwordRelationships) {
     for (const [headword, wordForms] of Object.entries(data[group])) {
       heads.add(headword);
       for (const wordForm of wordForms) {
-        if (!wordForm || wordForm !== wordForm.toUpperCase() || index.has(wordForm)) {
+        if (!wordForm || wordForm !== wordFormKey(wordForm) || index.has(wordForm)) {
           throw new Error(`Invalid or duplicate word form: ${wordForm}`);
         }
         index.set(wordForm, { headword, sharesStreak: group === "sharedStreaks" });
@@ -26,7 +27,7 @@ function indexRelationships(data: HeadwordRelationships) {
     }
   }
   for (const headword of heads) {
-    if (!headword || headword !== headword.toUpperCase() || index.has(headword)) {
+    if (!headword || headword !== wordFormKey(headword) || index.has(headword)) {
       throw new Error(`Invalid or chained headword: ${headword}`);
     }
   }
@@ -57,24 +58,23 @@ function buildHeadwordProgress(lang: string, wordStreaks: Readonly<WordStreaksFo
   const sharedTotals = new Map<string, number>();
 
   function getHeadword(wordForm: string) {
-    const key = wordForm.toUpperCase();
+    const key = wordFormKey(wordForm);
     return index?.get(key)?.headword ?? key;
   }
 
-  for (const [wordForm, streak] of Object.entries(wordStreaks)) {
-    const key = wordForm.toUpperCase();
+  for (const [key, streak] of Object.entries(canonicalStreaks(wordStreaks))) {
     const link = index?.get(key);
     const headword = link?.headword ?? key;
     // Include the headword itself in the shared group, even if it has
     // additional count-only forms. A stored zero still counts as seen.
     const group = link?.sharesStreak ? headword : key;
-    formStreaks.set(key, (formStreaks.get(key) ?? 0) + streak);
+    formStreaks.set(key, streak);
     headwordTotals.set(headword, (headwordTotals.get(headword) ?? 0) + streak);
     sharedTotals.set(group, (sharedTotals.get(group) ?? 0) + streak);
   }
 
   function getWordFormProgress(wordForm: string) {
-    const key = wordForm.toUpperCase();
+    const key = wordFormKey(wordForm);
     const link = index?.get(key);
     const headword = link?.headword ?? key;
     const wordFormStreak = formStreaks.get(key) ?? 0;
@@ -128,7 +128,7 @@ function buildHeadwordProgress(lang: string, wordStreaks: Readonly<WordStreaksFo
         wordForms: forms.sort(compare),
       }));
     }
-    const query = search.trim().toUpperCase();
+    const query = wordFormKey(search);
     return query ? groups.filter(group => group.headword.includes(query) ||
       group.wordForms.some(form => form.includes(query))) : groups;
   }
@@ -166,6 +166,6 @@ export function getEffectiveHintStreak(
   mode: WordFormHintMode = "comprehension",
 ) {
   if (!wordStreaks) return 0;
-  if (mode === "form" || !relationships.has(lang)) return wordStreaks[wordForm.toUpperCase()] ?? 0;
+  if (mode === "form" || !relationships.has(lang)) return canonicalStreaks(wordStreaks)[wordFormKey(wordForm)] ?? 0;
   return getHeadwordProgress(lang, wordStreaks).getWordFormProgress(wordForm).effectiveHintStreak;
 }

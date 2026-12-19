@@ -999,6 +999,13 @@ mastery, and review targets on the raw map. Counts include stored zeros.
 Use `getHeadwordListProgress` for list fractions and `getNewHeadwordForms`
 on the previous snapshot to get the first actual spelling of each new headword.
 
+Use `wordFormKey(text)` for exact lookup and comparison. It trims outer
+whitespace, uppercases and normalizes to Unicode NFC. Accents remain significant.
+For example, a decomposed Ó and a precomposed Ó share a key, while HABLO and
+HABLÓ keep independent scores. Historical duplicate keys use their highest
+score, with outstanding explicit edits taking priority. The next ordinary save
+writes the canonical keys. Opening a collection does not require a migration.
+
 The two tables in `src/data/headword-relationships` contain reviewed uppercase
 spellings. Each headword is implicit and can have both kinds of variants.
 Predictable Spanish adjective agreement and regular noun plurals can contribute
@@ -1108,9 +1115,18 @@ is saved locally before the guest copy is removed.
 Sync applies changed words to a freshly read server map and conditionally writes
 only if `updated_at` still matches. Conflicts retry without discarding unrelated
 words from another device. Failed reads never become empty server snapshots.
-Concurrent edits to the same word use the last successful pending value;
-deltas are local count changes, not distributed additive counters. Reset-all
-intentionally clears the whole language. These conflict protections apply to
+A signed-in device queues unsynced grades and deltas locally and reapplies
+them in order to the latest score for that spelling. Two recalls from 95
+therefore reach 97. Mark learned, removal and reset-all are explicit edits.
+A reset clears the entire language. The successful conditional write order
+determines outcomes at score limits. Exposure only initializes missing keys.
+
+The local queue retains the submitted batch until acknowledged. A restart
+can recognize an interrupted Supabase write by its exact `updated_at`.
+Custom remotes without version support use the projected scores. If a reply
+is lost and another writer replaces the version before recovery, the existing
+row has no receipt history to guarantee exactly-once replay. Only the raw
+scores and existing row metadata go to Supabase. These conflict protections apply to
 consumers using this provider; older clients that upload whole maps can still
 overwrite data. The existing table/RLS is used without a schema migration.
 A background sync remains best effort; restart recovery relies on the completed

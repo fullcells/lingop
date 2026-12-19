@@ -1,3 +1,4 @@
+import { wordFormKey } from "../../core/word-form-key.js";
 import { useRef, useState, useEffect } from "react";
 import {
   ActivityIndicator,
@@ -75,7 +76,7 @@ export function WordStreakControls({
     <View style={s.section}>
       <Text style={s.body}>
         {translate("Word Streaks")}:{" "}
-        {data.userWordStreaks[lang]?.[word.toUpperCase()] ?? 0}
+        {data.userWordStreaks[lang]?.[wordFormKey(word)] ?? 0}
       </Text>
       <View style={s.row}>
         <Action

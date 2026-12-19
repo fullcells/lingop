@@ -1,5 +1,6 @@
 "use client";
 
+import { wordFormKey } from "../../core/word-form-key.js";
 import React, { useEffect, useMemo, useState } from "react";
 
 import type {
@@ -188,7 +189,7 @@ export function useL10nWordDetail({
     showWordStreakControls &&
     l10nWordAnnotatedText && l10nWordToken && wordStreaksData
       ? (wordStreaksData.userWordStreaks[l10nWordAnnotatedText.lang]?.[
-          l10nWordToken.text.toUpperCase()
+          wordFormKey(l10nWordToken.text)
         ] ?? null)
       : null;
   const wordStreaksForLang = l10nWordAnnotatedText

@@ -294,3 +294,150 @@ it("grades first attempts against the latest snapshot and preserves concurrent e
   await value.syncUserWordStreaks("es");
   expect(rows.get("es")?.word_streaks).toEqual({ ROJAS: 95, ROJO: 100, ROJA: 12 });
 });
+
+it("normalizes legacy, guest and remote aliases, and grades one canonical form per answer", async () => {
+  const { storage, values } = memory();
+  values.set("USER_VOCAB_STREAKS_es", JSON.stringify({ "hablo\u0301": 10, HABLÓ: 3, HABLO: 4 }));
+  const guest = store({ storage });
+  await guest.ensureUserWordStreaksForLang("es");
+  expect(guest.getSnapshot().userWordStreaks.es).toEqual({ HABLÓ: 10, HABLO: 4 });
+  guest.stop();
+  const { remote, rows } = server();
+  const a = store({ storage, remote, userID: "a" });
+  await a.ensureUserWordStreaksForLang("es");
+  expect(rows.get("es")?.word_streaks).toEqual({ HABLÓ: 10, HABLO: 4 });
+  rows.set("es", { user_id: "a", lang: "es", word_streaks: { "hablo\u0301": 12, HABLO: 4, HABLÓ: 3 }, updated_at: "2" });
+  await a.syncUserWordStreaks("es");
+  expect(await a.recordWordFormAttempts("es", [
+    { wordForm: "habló", result: "correct" }, { wordForm: "HABLO\u0301", result: "incorrect" },
+  ])).toEqual([]);
+  await a.syncUserWordStreaks("es");
+  expect(rows.get("es")?.word_streaks).toEqual({ HABLÓ: 7, HABLO: 4 });
+  await a.deleteUserWordStreaks("es", ["hablo\u0301"]);
+  await a.syncUserWordStreaks("es");
+  expect(rows.get("es")?.word_streaks).toEqual({ HABLO: 4 });
+});
+
+it("upgrades old V1 pending edits without resurrecting an older duplicate", async () => {
+  const { storage, values } = memory();
+  values.set("LINGOP_WORD_STREAKS_V1:default:user:a", JSON.stringify({
+    version: 1, revision: 3, languages: { es: { clear: 0, guestImported: true,
+      words: { HABLÓ: 90, "hablo\u0301": 85, "si\u0301": 10 },
+      pending: { "hablo\u0301": { value: 85, revision: 2 }, HABLÓ: { value: 90, revision: 1 }, SÍ: { value: null, revision: 3 } },
+    } },
+  }));
+  const { remote, rows } = server();
+  const a = store({ storage, userID: "a", remote });
+  await a.syncAll();
+  expect(rows.get("es")?.word_streaks).toEqual({ HABLÓ: 85 });
+  expect(a.getSnapshot().userWordStreaks.es).toEqual({ HABLÓ: 85 });
+});
+
+for (const [first, second, start, expected] of [
+  ["correct", "correct", 95, 97],
+  ["incorrect", "incorrect", 95, 85],
+  ["correct", "incorrect", 50, 46],
+  ["incorrect", "correct", 50, 46],
+  ["correct", "correct", 99, 100],
+  ["incorrect", "incorrect", 7, 1],
+  ["correct", "correct", undefined, 2],
+  ["exposure", "exposure", undefined, 1],
+] as const) {
+  it(`merges two devices grading the same spelling from ${start}: ${first}, ${second}`, async () => {
+    const { remote, rows } = server();
+    if (start !== undefined) rows.set("es", { user_id: "a", lang: "es", word_streaks: { HABLÓ: start, HABLO: 18 }, updated_at: "initial" });
+    const devices = [memory(), memory()].map(({ storage }) => store({ storage, userID: "a", remote }));
+    await Promise.all(devices.map(d => d.ensureUserWordStreaksForLang("es")));
+    await Promise.all(devices.map((d, i) => d.recordWordFormAttempts("es", [
+      { wordForm: i ? "hablo\u0301" : "HABLÓ", result: i ? second : first },
+    ])));
+    await Promise.all(devices.map(d => d.syncAll()));
+    expect(remote.compareAndSet).toHaveBeenCalledTimes(3);
+    const result = start === undefined ? { HABLÓ: expected } : { HABLÓ: expected, HABLO: 18 };
+    expect(rows.get("es")?.word_streaks).toEqual(result);
+    await Promise.all(devices.map(d => d.syncAll()));
+    for (const d of devices) expect(d.getSnapshot().userWordStreaks.es).toEqual(result);
+  });
+}
+
+it("rebases offline deltas in order, respecting caps and subsequent manual actions", async () => {
+  const { storage } = memory();
+  const { remote, rows } = server();
+  const seed = (n: number) => rows.set("en", { user_id: "a", lang: "en", word_streaks: { WENT: n, GO: 10 }, updated_at: "v" + n });
+  seed(80);
+  const first = store({ storage, remote, userID: "a" });
+  await first.ensureUserWordStreaksForLang("en");
+  await first.setUserWordStreaksByDelta("en", [{ word: "went", streakDelta: 5 }, { word: "went", streakDelta: -3 }]);
+  await first.recordWordFormAttempts("en", [{ wordForm: "went", result: "incorrect" }]);
+  first.stop();
+  seed(99);
+  const restarted = store({ storage, remote, userID: "a" });
+  await restarted.syncAll();
+  expect(rows.get("en")?.word_streaks).toEqual({ WENT: 92, GO: 10 });
+  await restarted.setUserWordStreaksToValue("en", ["went"], 10);
+  await restarted.recordWordFormAttempts("en", [{ wordForm: "went", result: "correct" }]);
+  seed(30);
+  await restarted.syncAll();
+  expect(rows.get("en")?.word_streaks.WENT).toBe(11);
+  await restarted.deleteUserWordStreaks("en", ["went"]);
+  seed(40);
+  await restarted.syncAll();
+  expect(rows.get("en")?.word_streaks).toEqual({ GO: 10 });
+});
+
+it("does not replay an acknowledged miss after a lost response and a second offline recall", async () => {
+  const { storage } = memory();
+  const { remote, rows } = server();
+  rows.set("en", { user_id: "a", lang: "en", word_streaks: { WENT: 35 }, updated_at: "initial" });
+  remote.nextVersion = () => "2026-01-01T00:00:00.123400Z";
+  const original = vi.mocked(remote.compareAndSet).getMockImplementation()!;
+  vi.mocked(remote.compareAndSet).mockImplementationOnce(async (...args) => {
+    const saved = await original(...args);
+    saved!.updated_at = "2026-01-01T00:00:00.1234+00:00";
+    throw new Error("lost response");
+  });
+  const a = store({ storage, remote, userID: "a" });
+  await a.ensureUserWordStreaksForLang("en");
+  await a.recordWordFormAttempts("en", [{ wordForm: "went", result: "incorrect" }]);
+  await expect(a.syncAll()).rejects.toThrow("lost response");
+  await a.recordWordFormAttempts("en", [{ wordForm: "went", result: "correct" }]);
+  a.stop();
+  const restart = store({ storage, remote, userID: "a" });
+  await restart.syncAll();
+  expect(rows.get("en")?.word_streaks).toEqual({ WENT: 31 });
+});
+
+it("keeps a second miss made while an earlier relative write is in flight", async () => {
+  const { storage } = memory();
+  const { remote, rows } = server();
+  rows.set("es", { user_id: "a", lang: "es", word_streaks: { ROJAS: 25 }, updated_at: "initial" });
+  const a = store({ storage, remote, userID: "a" });
+  await a.ensureUserWordStreaksForLang("es");
+  const miss = () => a.recordWordFormAttempts("es", [{ wordForm: "rojas", result: "incorrect" }]);
+  const original = vi.mocked(remote.compareAndSet).getMockImplementation()!;
+  vi.mocked(remote.compareAndSet).mockImplementationOnce(async (...args) => {
+    await miss();
+    return original(...args);
+  });
+  await miss();
+  await a.syncAll();
+  expect(rows.get("es")?.word_streaks.ROJAS).toBe(20);
+  expect(a.getSnapshot().userWordStreaks.es?.ROJAS).toBe(15);
+  await a.syncAll();
+  expect(rows.get("es")?.word_streaks.ROJAS).toBe(15);
+});
+
+it("never acknowledges another device's equal score after a failed request with a different timestamp", async () => {
+  const { storage } = memory();
+  const { remote, rows } = server();
+  rows.set("en", { user_id: "a", lang: "en", word_streaks: { WENT: 95 }, updated_at: "initial" });
+  remote.nextVersion = () => "2026-01-01T00:00:00.123400Z";
+  const a = store({ storage, remote, userID: "a" });
+  await a.ensureUserWordStreaksForLang("en");
+  await a.recordWordFormAttempts("en", [{ wordForm: "went", result: "correct" }]);
+  vi.mocked(remote.compareAndSet).mockRejectedValueOnce(new Error("disconnected"));
+  await expect(a.syncAll()).rejects.toThrow("disconnected");
+  rows.set("en", { user_id: "a", lang: "en", word_streaks: { WENT: 96 }, updated_at: "2026-01-01T00:00:00.123401+00:00" });
+  await a.syncAll();
+  expect(rows.get("en")?.word_streaks).toEqual({ WENT: 97 });
+});

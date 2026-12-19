@@ -1,3 +1,4 @@
+import { wordFormKey } from "../../core/word-form-key.js";
 import { memo, useCallback, useMemo, useState } from "react";
 import {
   Pressable,
@@ -150,7 +151,7 @@ export function WordChipsArrayView({
               onWord={onWord}
               onStreak={onStreak}
               count={
-                wordStreaksData?.userWordStreaks[lang]?.[word.toUpperCase()] ??
+                wordStreaksData?.userWordStreaks[lang]?.[wordFormKey(word)] ??
                 0
               }
               showStreak={showWordStreaks && !!wordStreaksData}

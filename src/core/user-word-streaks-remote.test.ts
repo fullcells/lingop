@@ -22,3 +22,14 @@ it("treats concurrent inserts as conflicts and rejects actual failures", async (
   await expect(remote.read("ja")).rejects.toThrow("permission denied");
   await expect(remote.compareAndSet("ja", row, {})).rejects.toThrow("permission denied");
 });
+
+it("uses the prepared write version and the exact prior timestamp in the conditional filter", async () => {
+  const { supabase, table, filters } = client({ data: [], error: null });
+  const remote = createWordStreaksRemote(supabase, "a");
+  const previous = { ...row, updated_at: "2099-01-01T00:00:00.999999+00:00" };
+  const stamp = remote.nextVersion!(previous);
+  expect(Date.parse(stamp)).toBeGreaterThan(Date.parse(previous.updated_at));
+  await remote.compareAndSet("ja", previous, { CAT: 4 }, stamp);
+  expect(filters).toContainEqual(["updated_at", previous.updated_at]);
+  expect(table.update.mock.calls[0][0]).toMatchObject({ updated_at: stamp, word_streaks: { CAT: 4 } });
+});
