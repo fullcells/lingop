@@ -96,8 +96,7 @@ export type UserLingoPrefsDataProviderProps = {
    */
   defaultPrefs?: Partial<UserLingoPrefsDefaults>;
   /**
-   * Used only to preserve the invariant between English Camp Lingo
-   * diacritics, spelling visibility, and main-text visibility.
+   * Selects language-specific reading defaults and English spelling behaviour.
    */
   focusLang?: string | null;
 };
@@ -167,8 +166,14 @@ export function UserLingoPrefsDataProvider({
   focusLang,
 }: UserLingoPrefsDataProviderProps) {
   const { OAT } = useOAT();
+  // A previous choice for Thai or another script must not opt a learner
+  // into Greek romanization (or vice versa).
+  const guideKey = focusLang === "el"
+    ? LOCALSTORE_PREF_SHOW_MAIN_TEXT_READING_GUIDE + ".el"
+    : LOCALSTORE_PREF_SHOW_MAIN_TEXT_READING_GUIDE;
   const resolvedDefaults = {
     ...DEFAULT_USER_LINGO_PREFS,
+    ...(focusLang === "el" && { showMainTextReadingGuide: false }),
     ...defaultPrefs,
   } satisfies UserLingoPrefsDefaults;
 
@@ -182,8 +187,10 @@ export function UserLingoPrefsDataProvider({
   }, []);
   const [userPreferredSpellingSystems, setUserPreferredSpellingSystems] =
     useState<Record<string, SpellingSystem>>({}); // localStorage is browser-only, so it is set in useEffect.
-  const [showMainTextReadingGuide, setShowMainTextReadingGuideState] =
-    useState(resolvedDefaults.showMainTextReadingGuide);
+  const [guidePref, setGuidePref] = useState<{ key: string; show: boolean }>();
+  const showMainTextReadingGuide = guidePref?.key === guideKey
+    ? guidePref.show
+    : resolvedDefaults.showMainTextReadingGuide;
   const [fadeNonCoreWords, setFadeNonCoreWordsState] = useState(
     resolvedDefaults.fadeNonCoreWords,
   );
@@ -436,12 +443,6 @@ export function UserLingoPrefsDataProvider({
         resolvedDefaults.prefShowMainText,
       ),
     );
-    setShowMainTextReadingGuideState(
-      readBooleanPreference(
-        LOCALSTORE_PREF_SHOW_MAIN_TEXT_READING_GUIDE,
-        resolvedDefaults.showMainTextReadingGuide,
-      ),
-    );
     setPrefShowGlossEmojiState(
       readTripleDisplayPreference(
         LOCALSTORE_PREF_SHOW_GLOSS_EMOJI,
@@ -463,8 +464,14 @@ export function UserLingoPrefsDataProvider({
     resolvedDefaults.prefShowGlossText,
     resolvedDefaults.prefShowMainText,
     resolvedDefaults.prefShowSpelling,
-    resolvedDefaults.showMainTextReadingGuide,
   ]);
+
+  useEffect(() => {
+    setGuidePref({
+      key: guideKey,
+      show: readBooleanPreference(guideKey, resolvedDefaults.showMainTextReadingGuide),
+    });
+  }, [guideKey, resolvedDefaults.showMainTextReadingGuide]);
 
   const setPrefShowSpelling = useCallback(
     (value: TripleDisplayState) => {
@@ -487,12 +494,9 @@ export function UserLingoPrefsDataProvider({
   );
 
   const setShowMainTextReadingGuide = useCallback((show: boolean) => {
-    writeStorage(
-      LOCALSTORE_PREF_SHOW_MAIN_TEXT_READING_GUIDE,
-      JSON.stringify(show),
-    );
-    setShowMainTextReadingGuideState(show);
-  }, []);
+    writeStorage(guideKey, JSON.stringify(show));
+    setGuidePref({ key: guideKey, show });
+  }, [guideKey]);
 
   const setPrefShowMainText = useCallback(
     (value: boolean) => {

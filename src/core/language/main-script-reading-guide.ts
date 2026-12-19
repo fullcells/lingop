@@ -41,9 +41,8 @@ export async function getMainScriptReadingGuidePart(
 
   // Greek.
   if (lang === "el") {
-    const module = await import("greek-utils");
-    const greekUtils = module.default ?? module;
-    return [text, greekUtils.toPhoneticLatin(text)];
+    const { romanizeGreek } = await import("./greek-reading-guide.js");
+    return [text, romanizeGreek(text)];
   }
 
   // Korean.

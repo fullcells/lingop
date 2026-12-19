@@ -51,37 +51,18 @@ async function spanish(text: string): Promise<PhoneticToken> {
   return [[text, guide.replaceAll("·", "") === text ? guide : text]];
 }
 
-// Load only the selected language. Unlisted words stay unresolved so that
-// a changed upstream spelling can never silently receive a guessed reading.
-const dictionaries = {
-  ms: () => import("./data/reading-ms.js"),
-  fil: () => import("./data/reading-fil.js"),
-  kk: () => import("./data/reading-kk.js"),
-  eu: () => import("./data/reading-eu.js"),
-  id: () => import("./data/reading-id.js"),
-  uz: () => import("./data/reading-uz.js"),
-  gl: () => import("./data/reading-gl.js"),
-  th: () => import("./data/reading-th.js"),
-  el: () => import("./data/reading-el.js"),
-  mt: () => import("./data/reading-mt.js"),
-  fr: () => import("./data/reading-fr.js"),
-  de: () => import("./data/reading-de.js"),
-};
-export type OfflineLabelLanguage = MandarinLocale | "ko" | "es" | keyof typeof dictionaries;
+// Older clients can still tokenize labels from the retired IPA tables. These
+// languages have no stored pronunciation. Greek uses the local script guide.
+type PlainLabelLanguage = "de" | "el" | "mt" | "fr" | "ms" | "fil" | "kk" | "eu" | "id" | "uz" | "gl";
+export type OfflineLabelLanguage = MandarinLocale | "ko" | "es" | "th" | PlainLabelLanguage;
 
 /** Offline labels and proper names. Punctuation and numbers retain their own
  * boundaries and are never passed to a word-level converter. */
 export async function annotateOfflineLabel(
   text: string, lang: OfflineLabelLanguage, options: { place?: boolean } = {},
 ): Promise<AnnotatedToken[]> {
-  if (Object.hasOwn(dictionaries, lang)) {
-    const lexicon: {
-      default: Readonly<Record<string, string>>;
-      placeReadings?: (text: string) => Readonly<Record<string, string>>;
-    } = await dictionaries[lang as keyof typeof dictionaries]();
-    const readings = options.place && lexicon.placeReadings
-      ? lexicon.placeReadings(text.normalize("NFC").replaceAll("'", "’"))
-      : lexicon.default;
+  if (lang !== "ko" && lang !== "es" && lang !== "cmn-hans" && lang !== "cmn-hant") {
+    const readings = lang === "th" ? (await import("./data/reading-th.js")).default : null;
     const tokens: AnnotatedToken[] = [];
     // An apostrophe can finish a Maltese word (ta’, erġa’). Keep it
     // attached to the word so it isn't copied into the pronunciation.
@@ -96,13 +77,11 @@ export async function annotateOfflineLabel(
         tokens.push({ text: part, isWord: 0, phoneticToken: null });
         return;
       }
-      // Uzbek oʻ and gʻ are letters. Normalize common keyboard forms
-      // only for lookup, preserving the original spelling in the token.
-      const key = lang === "uz"
-        ? part.replace(/([OoGg])['’‘]/gu, "$1ʻ").replaceAll("'", "’")
-        : part.replaceAll("'", "’");
-      const guide = Object.hasOwn(readings, key) && readings[key];
-      tokens.push({ text: part, isWord: 1, phoneticToken: [guide ? [part, guide] : [part]] });
+      const guide = readings && Object.hasOwn(readings, part) && readings[part];
+      tokens.push({
+        text: part, isWord: 1,
+        phoneticToken: readings ? [guide ? [part, guide] : [part]] : null,
+      });
     });
     return tokens;
   }

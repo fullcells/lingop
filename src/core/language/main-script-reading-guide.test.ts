@@ -187,3 +187,30 @@ describe("Korean contextual spelling guides", () => {
     }
   });
 });
+
+describe("Modern Greek local reading guides", () => {
+  it.each([
+    ["Ευρώπη", "Evrópi"],
+    ["Μαυροβούνιο", "Mavrovoúnio"],
+    ["αύριο", "ávrio"],
+    ["κατεύθυνση", "katéfthinsi"],
+    ["Αυστραλία", "Afstralía"],
+    ["Εύκολο", "Éfkolo"],
+    ["ευχαριστώ", "efkharistó"],
+    ["ευαίσθητη", "evésthiti"],
+    ["ΕΥΡΩΠΗ", "EVROPI"],
+    ["ΕΥΧΑΡΙΣΤΩ", "EFKHARISTO"],
+    ["Ελλάδα", "Elláda"],
+    ["Γερμανία", "Yermanía"],
+    ["άυλος", "áilos"],
+    ["αϋπνία", "aïpnía"],
+    ["Μάιος", "Máios"],
+    ["μαΐου", "maï\u0301ou"],
+    ["άγγελος", "ángelos"],
+    ["English 42 – Αθήνα, Ευρώπη!", "English 42 – Athína, Evrópi!"],
+  ])("converts %s without a word list", async (text, expected) => {
+    for (const form of [text, text.normalize("NFD")]) {
+      expect(await getMainScriptReadingGuideToken("el", form)).toEqual([[form, expected]]);
+    }
+  });
+});

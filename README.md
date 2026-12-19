@@ -436,6 +436,18 @@ const spelling = await getSpellingContent(
 Sinhala, Greek, Korean, Thai, Egyptian Arabic, and Toki Pona reading guides used
 by `AnnotatedTextView` when backend phonetics are unavailable.
 
+For Modern Greek (`el`), the main-text reading guide uses Latin letters and
+retains written stress. It handles context such as Ευρώπη → Evrópi and
+Αυστρία → Afstría. It does not infer missing stress or provide IPA.
+Pass `focusLang="el"` to `UserLingoPrefsDataProvider` for the default-off
+Greek preference, stored separately from other scripts. Explicit overrides
+still take precedence.
+
+`annotateOfflineLabel` no longer supplies game-specific IPA. Previously
+supported IPA languages retain the text and word boundaries with null
+phonetics. For Greek, enable the local reading guide on `AnnotatedTextView`
+or use the main-script helpers directly.
+
 `getMainScriptReadingGuideToken(lang, text)` returns those guides in the full
 `PhoneticToken` shape consumed by annotated-text renderers. Korean readings are
 aligned per grapheme (for example, `선생님` becomes `선/seon`, `생/saeng`,
