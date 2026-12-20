@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { getEffectiveHintStreak, getHeadwordProgress } from "./headword-progress.js";
 import { deleteWordStreaks, setWordStreaksByDelta, setWordStreaksToValue } from "./user-word-streaks.js";
 import { wordListProgressV3 } from "./word-list-display-v3.js";
+import { greekHeadwords } from "../data/headword-relationships/el.js";
 import { englishHeadwords } from "../data/headword-relationships/en.js";
 import { spanishHeadwords } from "../data/headword-relationships/es.js";
 
@@ -86,7 +87,7 @@ describe("headword progress", () => {
     expect(wordListProgressV3(tree, { ROJAS: 0 })).toEqual({ total: 2, seen: 1 });
   });
 
-  for (const [lang, data] of [["es", spanishHeadwords], ["en", englishHeadwords]] as const) {
+  for (const [lang, data] of [["el", greekHeadwords], ["es", spanishHeadwords], ["en", englishHeadwords]] as const) {
     it(`checks every ${lang} link in both directions and keeps the policy order-independent`, () => {
       for (const section of ["separateStreaks", "sharedStreaks"] as const) {
         for (const [head, forms] of Object.entries(data[section])) {
@@ -120,4 +121,37 @@ it("uses one NFC score per spelling across search, hints, lists, edits and reset
   expect(deleteWordStreaks(raw, ["hablo\u0301"])).toEqual({ HABLO: 2 });
   expect(getHeadwordProgress("es", { SI: 1, SÍ: 2, ANO: 1, AÑO: 2 }).wordFormCount).toBe(4);
   expect(getHeadwordProgress("ko", { 가: 2, "가": 6 }).wordFormCount).toBe(1);
+});
+
+describe("Modern Greek headwords", () => {
+  it("handles final sigma, combining tonos, and variant-first introductions", () => {
+    const p = getHeadwordProgress("el", { "γα\u0301τες": 2, ΓΆΤΕΣ: 1, ΓΆΤΑΣ: 5, ΓΑΤΏΝ: 20 });
+    expect(p.getEncounteredHeadwords("γάτα")).toEqual([{
+      headword: "ΓΆΤΑ", headwordStreakTotal: 27, wordForms: ["ΓΆΤΑΣ", "ΓΆΤΕΣ", "ΓΑΤΏΝ"],
+    }]);
+    expect(p.getWordFormProgress("γάτεσ")).toMatchObject({ wordFormStreak: 2, effectiveHintStreak: 3 });
+    expect(p.getWordFormProgress("γάτα")).toMatchObject({ wordFormStreak: 0, effectiveHintStreak: 1 });
+    expect(p.getWordFormProgress("γατών")).toMatchObject({ sharedStreakTotal: 20, effectiveHintStreak: 20 });
+    expect(p.getNewHeadwordForms(["γάτα", "κόκκινη", "κόκκινα", "κόκκινος", "έφαγε", "τρώω"])).toEqual(["κόκκινη", "έφαγε"]);
+    expect(p.getHeadwordListProgress(["γάτας", "γάτες", "κόκκινη", "κόκκινο"])).toEqual({ seen: 1, total: 2 });
+  });
+
+  it("keeps tonal contrasts, ambiguous spellings and unrelated nouns independent", () => {
+    const { getHeadword } = getHeadwordProgress("el", {});
+    for (const form of ["ΚΑΦΈ", "ΚΑΦΈΣ", "ΚΟΝΤΆ", "ΆΔΕΙΑ", "ΆΛΟΓΟΣ", "ΦΊΛΗ", "ΦΊΛΟΣ",
+      "ΠΟΡΤΟΚΆΛΙ", "ΠΟΡΤΟΚΑΛΊ", "ΠΟΎ", "ΠΟΥ", "Ή", "Η", "ΓΑΤΕΣ", "ΜΕΓΆΛΟΣ ΑΔΕΡΦΌΣ"]) {
+      expect(getHeadword(form)).toBe(form);
+    }
+    expect(getHeadword("άλογα")).toBe("ΆΛΟΓΟ");
+    expect(getHeadword("πορτοκαλιού")).toBe("ΠΟΡΤΟΚΆΛΙ");
+    expect(getHeadwordProgress("en", {}).getHeadword("γάτες")).toBe("ΓΆΤΕΣ");
+  });
+
+  it("groups verb forms without borrowing hints", () => {
+    const p = getHeadwordProgress("el", { ΤΡΏΩ: 99, ΈΦΑΓΕ: 2, ΦΆΕ: 1 });
+    expect(p.getWordFormProgress("έφαγε")).toMatchObject({
+      headword: "ΤΡΏΩ", headwordStreakTotal: 102, effectiveHintStreak: 2,
+    });
+    expect(p.getWordFormProgress("φάει").effectiveHintStreak).toBe(0);
+  });
 });

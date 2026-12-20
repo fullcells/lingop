@@ -4,7 +4,7 @@ import { expect, it, vi } from "vitest";
 
 const state = vi.hoisted(() => ({ streaks: {} as Record<string, number> }));
 vi.mock("./user-word-streaks.js", () => ({
-  useOptionalUserWordStreaksData: () => ({ userWordStreaks: { es: state.streaks, en: state.streaks } }),
+  useOptionalUserWordStreaksData: () => ({ userWordStreaks: { el: state.streaks, es: state.streaks, en: state.streaks } }),
 }));
 import { AnnotatedTextView } from "./annotated-text.js";
 
@@ -37,4 +37,11 @@ it("keeps exact-form hints visible for spelling and agreement", () => {
   expect(render("es", "rojas", { ROJO: 90, ROJAS: 2 }, "form")).toContain("test-translation");
   expect(render("en", "cats", { CAT: 90, CATS: 2 }, "form")).toContain("test-translation");
   expect(render("en", "cats", { CAT: 90, CATS: 3 }, "form")).not.toContain("test-translation");
+});
+
+it("borrows a single point for Greek comprehension but keeps recall and verbs independent", () => {
+  const scores = { ΓΆΤΑ: 10, ΓΆΤΕΣ: 2, ΤΡΏΩ: 99, ΈΦΑΓΕ: 2 };
+  expect(render("el", "γάτες", scores)).not.toContain("test-translation");
+  expect(render("el", "γάτες", scores, "form")).toContain("test-translation");
+  expect(render("el", "έφαγε", scores)).toContain("test-translation");
 });

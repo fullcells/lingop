@@ -1,4 +1,5 @@
 import { canonicalStreaks, wordFormKey } from "./word-form-key.js";
+import { greekHeadwords } from "../data/headword-relationships/el.js";
 import { englishHeadwords } from "../data/headword-relationships/en.js";
 import { spanishHeadwords } from "../data/headword-relationships/es.js";
 import type { WordStreaksForLang } from "./user-word-streaks.js";
@@ -35,6 +36,7 @@ function indexRelationships(data: HeadwordRelationships) {
 }
 
 const relationships = new Map([
+  ["el", indexRelationships(greekHeadwords)],
   ["es", indexRelationships(spanishHeadwords)],
   ["en", indexRelationships(englishHeadwords)],
 ]);

@@ -980,7 +980,7 @@ const localization = await lingoData.fetchLocalization({
 const annotation = await lingoData.fetchAnnotation({ localization });
 ```
 
-## Spanish and English headword progress
+## Spanish, English and Modern Greek headword progress
 
 ```ts
 import { getHeadwordProgress } from "lingop/core";
@@ -1006,16 +1006,23 @@ HABLÓ keep independent scores. Historical duplicate keys use their highest
 score, with outstanding explicit edits taking priority. The next ordinary save
 writes the canonical keys. Opening a collection does not require a migration.
 
-The two tables in `src/data/headword-relationships` contain reviewed uppercase
+The tables in `src/data/headword-relationships` contain reviewed uppercase
 spellings. Each headword is implicit and can have both kinds of variants.
-Predictable Spanish adjective agreement and regular noun plurals can contribute
+Predictable agreement and regular noun inflections can contribute
 at most one point in total towards another form’s automatic hint threshold of
 three. Other verified links, including verbs, share the count only. Unmapped
 forms and languages keep exact progress. There is no live suffix matching,
 sense splitting or dictionary request. A whole-spelling choice like grouping
 ROJAS with ROJO applies to every occurrence. FUI and VINO remain independent.
 
-For ES and EN, submit the first checked answer once via
+Modern Greek (`el`) uses explicit course spellings and selected common inflections.
+ΓΆΤΑ, ΓΆΤΑΣ and ΓΆΤΕΣ can share a hint. ΓΑΤΏΝ counts with the same headword
+but needs its own evidence, as do verbs such as ΈΦΑΓΕ under ΤΡΏΩ. The table
+keeps distinct accents (ΠΟΡΤΟΚΆΛΙ and ΠΟΡΤΟΚΑΛΊ), noun pairs (ΦΊΛΗ and ΦΊΛΟΣ)
+and ambiguous spellings such as ΚΑΦΈ separate. Keep the ordinary Unicode
+uppercase key. Locale-specific Greek uppercasing can remove tonos.
+
+For ES, EN and EL, submit the first checked answer once via
 `recordWordFormAttempts(lang, attempts)`. Grade each tested spelling as
 `correct` (+1 to 100), `incorrect` (−5 to a floor of 1 for positive scores)
 or `assisted` (no increment). Include incidental prompt forms as `exposure`
