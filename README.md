@@ -2181,6 +2181,23 @@ pack exposes its version, initial words2 snapshot, notices URL and source.
 The snap engines independently refresh vocabulary using their existing API.
 Expose the notices URL to users and retain the data attribution.
 
+Japanese compact dictionaries require an explicit `manifestUrl` ending in
+`/v2.json` or `/v2-X.Y.Z.json`. The loader reconstructs each written form
+from its reading segments, preserving the v1 engine API. Compact packs
+default to two concurrent transfers, starting with readings and the
+tokenizer. Set `concurrency: 1` for sequential loading. The v1 default and
+Cantonese behavior stay unchanged. With `preferBrotli: true`, browsers with
+native Brotli stream decoding can use optional .br files. A failed transfer,
+digest or decode retries just that file as gzip. Each file is checked against
+its own size and digest. A saved pack may contain both codecs. Progress can
+include bytes from a failed attempt. Separate URLs keep v1 and v2 independent.
+
+The publisher accepts `--compact` for a dedicated Japanese v2 publication.
+It checks decoded Brotli data against gzip, verifies the uploads and updates
+only the v2 manifest. Publish compressed bytes as binary objects without
+an HTTP Content-Encoding header. Existing workflows continue using v1 until
+a reviewed publisher and a compatible client are selected for a release.
+
 The release workflows pin `scripts/publish-annotation-assets.mjs` to a reviewed
 Lingop commit. It uploads only allowlisted files, verifies bytes, retains an
 immutable manifest per release, then conditionally replaces the live v1 manifest.

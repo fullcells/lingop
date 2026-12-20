@@ -67,3 +67,85 @@ describe("annotation assets without browser storage", () => {
     expect(options.fetch).toHaveBeenCalledTimes(2);
   });
 });
+
+function japanese() {
+  const blobs = new Map<string, Uint8Array<ArrayBuffer>>();
+  function put(role: string, data: unknown) {
+    const suffix = role === "tokenizer" ? "dict" : role === "notices" ? "txt" : "gz";
+    const bytes = new Uint8Array(gzipSync(JSON.stringify(data)));
+    const sha256 = createHash("sha256").update(bytes).digest("hex");
+    const path = "assets/" + role + "-" + sha256 + "." + suffix;
+    blobs.set(path, bytes);
+    return { path, sha256, bytes: bytes.length };
+  }
+  const snapshot = "b".repeat(64);
+  const manifest = {
+    schema: 2, language: "ja", version: "0.4.1", snapshot,
+    assets: {
+      readings: put("readings", [[[["食", "た"], ["べる"]], "eat"], [[["猫", "ねこ"]]]]),
+      tokenizer: put("tokenizer", "dictionary"), kana: put("kana", {}),
+      words: put("words", { version: snapshot, schemaVersion: 1, rows: [] }),
+    },
+    notices: put("notices", "credits"),
+  };
+  const manifestUrl = "https://example.org/ja/v2.json";
+  const serve = (target: URL | RequestInfo) => String(target) === manifestUrl
+    ? Response.json(manifest)
+    : new Response(blobs.get(String(target).split("/ja/")[1]!)!);
+  return { options: { language: "ja" as const, manifestUrl }, manifest, serve };
+}
+
+describe("Japanese compact dictionaries", () => {
+  it("overlaps exactly two transfers, restores spelling and reports monotonic combined bytes", async () => {
+    const { options, manifest, serve } = japanese();
+    const start: string[] = [];
+    let active = 0, peak = 0;
+    const progress: number[] = [];
+    const pack = await loadAnnotationAssets({ ...options, onProgress(p) { progress.push(p.completedBytes); },
+      async fetch(target) {
+        if (String(target) === options.manifestUrl) return serve(target);
+        start.push(String(target).split("/assets/")[1]!.split("-")[0]!);
+        peak = Math.max(++active, peak);
+        await new Promise(resolve => setTimeout(resolve, 5));
+        active--;
+        return serve(target);
+      },
+    });
+    expect(peak).toBe(2);
+    expect(start.slice(0, 2)).toEqual(["readings", "tokenizer"]);
+    expect(start).toHaveLength(4);
+    expect(progress).toEqual([...progress].sort((a, b) => a - b));
+    expect(progress.at(-1)).toBe(Object.values(manifest.assets).reduce((s, f) => s + f.bytes, 0));
+    expect(pack.schema).toBe(1);
+    expect(await pack.readJSON("readings")).toEqual([
+      ["食べる", [["食", "た"], ["べる"]], "eat"], ["猫", [["猫", "ねこ"]]],
+    ]);
+  });
+  it("rejects bad alternate paths before downloading and never interprets v2 as v1", async () => {
+    const { options, manifest } = japanese();
+    const fetch = vi.fn(async () => Response.json(manifest));
+    await expect(loadAnnotationAssets({ language: "ja", fetch })).rejects.toThrow(/manifest/);
+    Object.assign(manifest.assets.kana, { brotli: { ...manifest.assets.kana, path: "../untrusted.br" } });
+    await expect(loadAnnotationAssets({ ...options, fetch })).rejects.toThrow(/Invalid annotation asset/);
+    expect(fetch).toHaveBeenCalledTimes(2);
+  });
+  it.each(["abort", "integrity"])("stops the other transfer on %s and skips queued files", async reason => {
+    const { options, serve } = japanese();
+    const controller = new AbortController();
+    const stopped = vi.fn();
+    const fetch = vi.fn(async (target: URL | RequestInfo, init?: RequestInit) => {
+      if (String(target) === options.manifestUrl) return serve(target);
+      if (String(target).includes("readings-")) {
+        if (reason === "abort") queueMicrotask(() => controller.abort());
+        return new Response(new Uint8Array([0]));
+      }
+      return new Promise<Response>((_, reject) => {
+        init!.signal!.addEventListener("abort", () => { stopped(); reject(init!.signal!.reason); });
+      });
+    });
+    await expect(loadAnnotationAssets({ ...options, signal: controller.signal, fetch }))
+      .rejects.toThrow(reason === "abort" ? /abort/i : /integrity/);
+    expect(stopped).toHaveBeenCalledOnce();
+    expect(fetch).toHaveBeenCalledTimes(3);
+  });
+});
