@@ -50,7 +50,7 @@ const day = 86_400_000;
 const hashPattern = /^[a-f0-9]{64}$/;
 
 export function annotationManifestUrl(language: AnnotationLanguage): string {
-  return "https://storage.googleapis.com/camplingo-language-assets/" + language + "-snap-annotator/v1.json";
+  return "https://assets.lingo.camp/" + language + "-snap-annotator/v1.json";
 }
 
 function validateManifest(value: unknown, language: AnnotationLanguage): Manifest {

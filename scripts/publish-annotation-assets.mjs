@@ -1,11 +1,13 @@
-// Run from a tested snap release checkout. No Cloud SDK or package installs
-// are needed in the authenticated step. The workflow pins this script by SHA.
+// Run only from a tested snap release. Use the GitHub runner's AWS CLI v2
+// for S3 signing, with credentials supplied only to the pinned publish step.
+import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { readFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-const base = 'https://storage.googleapis.com/camplingo-language-assets/';
+const bucket = 'camplingo-assets';
 const immutable = 'public, max-age=31536000, immutable';
 const hash = bytes => createHash('sha256').update(bytes).digest('hex');
 const versionNumber = value => {
@@ -13,9 +15,58 @@ const versionNumber = value => {
   return value.split('.').map(Number);
 };
 
-export async function publish({ directory, language, version, token, request = fetch }) {
-  if (!token || !['ja', 'yue'].includes(language)) throw new Error('Missing publisher credentials or language');
-  const prefix = base + language + '-snap-annotator/';
+export function publish({ directory, language, version, env = process.env, run = spawnSync }) {
+  if (!['ja', 'yue'].includes(language) || !/^[a-f0-9]{32}$/.test(env.R2_ACCOUNT_ID) ||
+      !env.AWS_ACCESS_KEY_ID || !env.AWS_SECRET_ACCESS_KEY) {
+    throw new Error('Missing R2 credentials or invalid language');
+  }
+  const scratch = mkdtempSync(join(tmpdir(), 'snap-publish-'));
+  const path = join(scratch, 'object');
+  const prefix = language + '-snap-annotator/';
+  function object(operation, name, args) {
+    const result = run('aws', [
+      's3api', operation, '--region', 'auto', '--output', 'json', '--no-cli-pager',
+      '--endpoint-url', 'https://' + env.R2_ACCOUNT_ID + '.r2.cloudflarestorage.com',
+      '--bucket', bucket, '--key', prefix + name, ...args,
+    ], {
+      encoding: 'utf8', timeout: 90000, env: {
+        PATH: env.PATH, HOME: env.HOME,
+        AWS_ACCESS_KEY_ID: env.AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY: env.AWS_SECRET_ACCESS_KEY,
+        AWS_EC2_METADATA_DISABLED: 'true', AWS_REQUEST_CHECKSUM_CALCULATION: 'when_required',
+        AWS_RESPONSE_CHECKSUM_VALIDATION: 'when_required',
+      },
+    });
+    if (result.status === 0) return JSON.parse(result.stdout);
+    // Treat only an explicit missing key as absent. Never log signed requests.
+    const code = result.stderr?.match(/An error occurred \(([A-Za-z0-9]+)\)/)?.[1];
+    if (operation === 'get-object' && code === 'NoSuchKey') return null;
+    throw new Error(operation + ' ' + name + ' failed: ' + (code || 'check AWS CLI v2 and R2 connectivity'));
+  }
+  function read(name) {
+    rmSync(path, { force: true });
+    const result = object('get-object', name, [path]);
+    if (!result) return null;
+    if (!result.ETag) throw new Error('Missing object ETag');
+    return { bytes: readFileSync(path), etag: result.ETag };
+  }
+  function put(name, bytes, type, etag, cache = immutable) {
+    writeFileSync(path, bytes);
+    object('put-object', name, [
+      '--body', path, '--content-type', type, '--cache-control', cache,
+      ...(etag ? ['--if-match', etag] : ['--if-none-match', '*']),
+    ]);
+    if (!read(name)?.bytes.equals(bytes)) throw new Error('Read-back mismatch for ' + name);
+    console.log('Verified', name, bytes.length);
+  }
+  try {
+    publishPack({ directory, language, version, read, put });
+    console.log('Ready', 'https://assets.lingo.camp/' + prefix + 'v1.json');
+  } finally {
+    rmSync(scratch, { recursive: true, force: true });
+  }
+}
+
+function publishPack({ directory, language, version, read, put }) {
   const raw = readFileSync(join(directory, 'v1.json'));
   const manifest = JSON.parse(raw);
   const roles = language === 'ja' ? ['readings', 'kana', 'words', 'tokenizer'] : ['trie', 'words'];
@@ -24,32 +75,13 @@ export async function publish({ directory, language, version, token, request = f
     throw new Error('Unexpected release manifest');
   }
   const next = versionNumber(version);
-  const auth = { Authorization: 'Bearer ' + token };
-  async function read(name) {
-    const response = await request(prefix + name, {
-      headers: { ...auth, 'Cache-Control': 'no-cache' }, redirect: 'error', signal: AbortSignal.timeout(60000),
-    });
-    if (response.status === 404) return null;
-    if (!response.ok) throw new Error('GET ' + name + ' failed: ' + response.status);
-    return { bytes: Buffer.from(await response.arrayBuffer()), generation: response.headers.get('x-goog-generation') };
-  }
-  async function put(name, bytes, type, generation = '0', cache = immutable) {
-    if (!generation) throw new Error('Missing object generation');
-    const response = await request(prefix + name, {
-      method: 'PUT', body: bytes, redirect: 'error', signal: AbortSignal.timeout(60000),
-      headers: { ...auth, 'Content-Type': type, 'Cache-Control': cache, 'x-goog-if-generation-match': generation },
-    });
-    if (!response.ok) throw new Error('PUT ' + name + ' failed: ' + response.status);
-    if (!(await read(name))?.bytes.equals(bytes)) throw new Error('Read-back mismatch for ' + name);
-    console.log('Verified', name, bytes.length);
-  }
-  async function ensure(name, bytes, type) {
-    const current = await read(name);
-    if (!current) await put(name, bytes, type);
+  function ensure(name, bytes, type) {
+    const current = read(name);
+    if (!current) put(name, bytes, type);
     else if (!current.bytes.equals(bytes)) throw new Error('Immutable object conflict: ' + name);
   }
 
-  const current = await read('v1.json');
+  const current = read('v1.json');
   if (current) {
     const old = versionNumber(JSON.parse(current.bytes).version);
     const difference = next.map((n, i) => n - old[i]).find(n => n !== 0);
@@ -65,20 +97,19 @@ export async function publish({ directory, language, version, token, request = f
     }
     const bytes = readFileSync(join(directory, item.path));
     if (bytes.length !== item.bytes || hash(bytes) !== item.sha256) throw new Error('Corrupt ' + role);
-    await ensure(item.path, bytes, role === 'notices' ? 'text/plain; charset=utf-8' : 'application/octet-stream');
+    ensure(item.path, bytes, role === 'notices' ? 'text/plain; charset=utf-8' : 'application/octet-stream');
   }
-  await ensure('v1-' + version + '.json', raw, 'application/json');
+  ensure('v1-' + version + '.json', raw, 'application/json');
   if (!current?.bytes.equals(raw)) {
-    await put('v1.json', raw, 'application/json', current ? current.generation : '0', 'public, max-age=300, must-revalidate');
+    put('v1.json', raw, 'application/json', current?.etag, 'public, max-age=300, must-revalidate');
   }
-  console.log('Ready', prefix + 'v1.json');
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const { name, version } = JSON.parse(readFileSync('package.json'));
   const language = name.split('-')[0];
-  if (process.env.GITHUB_REPOSITORY !== 'fullcells/' + language + '-snap-annotator') {
+  if (name !== language + '-snap-annotator' || process.env.GITHUB_REPOSITORY !== 'fullcells/' + name) {
     throw new Error('Unexpected publisher repository');
   }
-  await publish({ directory: 'releases/browser', language, version, token: process.env.GCS_ACCESS_TOKEN });
+  publish({ directory: 'releases/browser', language, version });
 }

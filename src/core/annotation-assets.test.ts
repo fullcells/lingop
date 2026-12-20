@@ -1,7 +1,13 @@
 import { createHash } from "node:crypto";
 import { gzipSync } from "node:zlib";
 import { describe, expect, it, vi } from "vitest";
-import { loadAnnotationAssets } from "./annotation-assets.js";
+import { annotationManifestUrl, loadAnnotationAssets } from "./annotation-assets.js";
+
+it("defaults to the public R2 manifest for each language", () => {
+  for (const language of ["ja", "yue"] as const) {
+    expect(annotationManifestUrl(language)).toBe(`https://assets.lingo.camp/${language}-snap-annotator/v1.json`);
+  }
+});
 
 function fixture() {
   const files = new Map<string, Buffer>();
