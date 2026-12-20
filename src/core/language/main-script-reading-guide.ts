@@ -51,13 +51,6 @@ export async function getMainScriptReadingGuidePart(
     return [text, romanizeKorean(text.normalize("NFC"))];
   }
 
-  // Thai. All reading-guide converters are lazy-loaded now so consumers that
-  // do not render these languages do not pay their runtime cost.
-  if (lang === "th") {
-    const { romanize } = await import("@dehoist/romanize-thai");
-    return [text, romanize(text)];
-  }
-
   // Egyptian Arabic.
   if (ilike("arz", lang)) {
     const { default: arabicTransliterate } = await import(

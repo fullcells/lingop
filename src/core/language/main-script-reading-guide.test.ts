@@ -15,10 +15,6 @@ describe("getMainScriptReadingGuidePart", () => {
       "한국",
       "hanguk",
     ]);
-    await expect(getMainScriptReadingGuidePart("th", "ไทย")).resolves.toEqual([
-      "ไทย",
-      "thai",
-    ]);
     await expect(getMainScriptReadingGuidePart("tok", "pona")).resolves.toEqual([
       "pona",
       "pona",
@@ -34,6 +30,8 @@ describe("getMainScriptReadingGuidePart", () => {
 
   it("returns null for languages without a local reading guide", async () => {
     await expect(getMainScriptReadingGuidePart("en", "hello")).resolves.toBeNull();
+    await expect(getMainScriptReadingGuidePart("th", "ไทย")).resolves.toBeNull();
+    await expect(getMainScriptReadingGuideToken("th", "ชุดเดรส")).resolves.toBeNull();
   });
 
   it("aligns Korean spelling to NFC graphemes", async () => {

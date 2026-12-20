@@ -215,7 +215,7 @@ export type AnnotatedTextViewProps = {
   astyle?: AnnotatedTextStyle;
   /** Whether English verb glosses retain their leading "TO " prefix. */
   showTokenGlossPrefix_TO__?: boolean;
-  /** Overrides the shared preference for locally generated script guides. */
+  /** Overrides the main-text guide preference, including supplied Thai readings. */
   showLocalMainTextReadingGuide?: boolean | null;
   /** Fades words identified as non-core; Supabase-backed checks require provider configuration. */
   localShouldFadeNonCoreWords?: boolean | null;
@@ -389,12 +389,14 @@ function TokenSpellingAndMainView({
     !!userWordStreaksData &&
     getEffectiveHintStreak(annotatedText.lang, userWordStreaks?.[annotatedText.lang], token.text, wordFormHintMode) <
       WORD_STREAK_LIMIT_FOR_AUTO_HINT;
-  const mainScriptHasReadingGuide = doesLangMainScriptHaveReadingGuide(
-    annotatedText.lang,
-  );
-  const atextHasPhonetics =
-    !!formattedParts || annotatedText.containsPhonetics ||
-    (mainScriptHasReadingGuide && showMainTextReadingGuide);
+  // Thai has a guide switch but no local converter. A missing word in a
+  // partially annotated sentence must never start a lookup or stay pending.
+  const thai = annotatedText.lang === "th";
+  const mainScriptHasReadingGuide = !thai && doesLangMainScriptHaveReadingGuide(annotatedText.lang);
+  const atextHasPhonetics = thai
+    ? showMainTextReadingGuide && (!!formattedParts || !!token.phoneticToken?.length)
+    : !!formattedParts || annotatedText.containsPhonetics ||
+      (mainScriptHasReadingGuide && showMainTextReadingGuide);
   const readingGuideSignature = `${annotatedText.lang}\u0000${token.text}`;
   const [localReadingGuideResult, setLocalReadingGuideResult] = useState<{
     signature: string;
@@ -1120,7 +1122,9 @@ function LoadedAnnotatedTextViewComponent({
     showGlossEmoji ?? userLingoPrefsData?.prefShowGlossEmoji ?? "ON_HINT";
   const resolvedShowMainTextReadingGuide =
     showLocalMainTextReadingGuide ??
-    userLingoPrefsData?.showMainTextReadingGuide ??
+    (annotatedText.lang === "th" && userLingoPrefsData?.readingGuideLang !== "th"
+      ? false
+      : userLingoPrefsData?.showMainTextReadingGuide) ??
     false;
   const resolvedShouldFadeNonCoreWords =
     localShouldFadeNonCoreWords ??

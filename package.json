@@ -1,6 +1,6 @@
 {
   "name": "lingop",
-  "version": "0.8.118",
+  "version": "0.8.119",
   "description": "Shared TypeScript code for Lingo web and native apps.",
   "type": "module",
   "exports": {
@@ -267,7 +267,6 @@
   "dependencies": {
     "@babel/parser": "^7.28.0",
     "@babel/traverse": "^7.28.0",
-    "@dehoist/romanize-thai": "^1.0.0",
     "@floating-ui/react": "^0.27.20",
     "@tabler/icons-react": "3.46.0",
     "arabic-transliterate": "^1.0.1",

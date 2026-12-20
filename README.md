@@ -433,8 +433,18 @@ const spelling = await getSpellingContent(
 ```
 
 `getMainScriptReadingGuidePart(lang, text)` provides the same locally generated
-Sinhala, Greek, Korean, Thai, Egyptian Arabic, and Toki Pona reading guides used
+Sinhala, Greek, Korean, Egyptian Arabic, and Toki Pona reading guides used
 by `AnnotatedTextView` when backend phonetics are unavailable.
+
+For Thai (`th`), pass `focusLang="th"` to `UserLingoPrefsDataProvider`.
+The reading guide starts off, independently of the spelling display and other
+scripts. Supply aligned `phoneticToken: [[text, reading]]` values from
+Lingoprocessor and set `containsPhonetics` when readings are present. Missing
+readings stay blank. The main-script helpers return null for Thai. To render
+an explicitly selected guide outside the provider, use
+`showLocalMainTextReadingGuide={true}`. For offline place names and UI labels,
+`annotateOfflineLabel` uses a frozen export of reviewed readings from
+Lingoprocessor. No Thai dictionaries or pronunciation rules run in the browser.
 
 For Modern Greek (`el`), the main-text reading guide uses Latin letters and
 retains written stress. It handles context such as Ευρώπη → Evrópi and

@@ -50,6 +50,8 @@ export const DEFAULT_USER_LINGO_PREFS: UserLingoPrefsDefaults = {
 };
 
 export type UserLingoPrefsContextType = {
+  /** Scope the opt-in to the current course, including on bilingual screens. */
+  readingGuideLang?: string | null;
   // Spelling System
   englishPreferences: EnglishSpellingPreferences;
   updateEnglishPreferences: (patch: Partial<EnglishSpellingPreferences>) => void;
@@ -166,14 +168,14 @@ export function UserLingoPrefsDataProvider({
   focusLang,
 }: UserLingoPrefsDataProviderProps) {
   const { OAT } = useOAT();
-  // A previous choice for Thai or another script must not opt a learner
-  // into Greek romanization (or vice versa).
-  const guideKey = focusLang === "el"
-    ? LOCALSTORE_PREF_SHOW_MAIN_TEXT_READING_GUIDE + ".el"
+  // Neither opt-in inherits the legacy all-script preference.
+  const optInGuide = focusLang === "el" || focusLang === "th";
+  const guideKey = optInGuide
+    ? LOCALSTORE_PREF_SHOW_MAIN_TEXT_READING_GUIDE + "." + focusLang
     : LOCALSTORE_PREF_SHOW_MAIN_TEXT_READING_GUIDE;
   const resolvedDefaults = {
     ...DEFAULT_USER_LINGO_PREFS,
-    ...(focusLang === "el" && { showMainTextReadingGuide: false }),
+    ...(optInGuide && { showMainTextReadingGuide: false }),
     ...defaultPrefs,
   } satisfies UserLingoPrefsDefaults;
 
@@ -529,6 +531,7 @@ export function UserLingoPrefsDataProvider({
 
   const value = useMemo<UserLingoPrefsContextType>(
     () => ({
+      readingGuideLang: focusLang ?? null,
       englishPreferences,
       updateEnglishPreferences,
       userPreferredSpellingSystems,
@@ -556,6 +559,7 @@ export function UserLingoPrefsDataProvider({
       setPrefShowGlossEmoji,
     }),
     [
+      focusLang,
       fadeNonCoreWords,
       prefShowGlossEmoji,
       prefShowGlossText,
