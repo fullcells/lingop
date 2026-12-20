@@ -980,7 +980,7 @@ const localization = await lingoData.fetchLocalization({
 const annotation = await lingoData.fetchAnnotation({ localization });
 ```
 
-## Spanish, English and Modern Greek headword progress
+## Spanish, English, Modern Greek and German headword progress
 
 ```ts
 import { getHeadwordProgress } from "lingop/core";
@@ -1006,8 +1006,8 @@ HABLÓ keep independent scores. Historical duplicate keys use their highest
 score, with outstanding explicit edits taking priority. The next ordinary save
 writes the canonical keys. Opening a collection does not require a migration.
 
-The tables in `src/data/headword-relationships` contain reviewed uppercase
-spellings. Each headword is implicit and can have both kinds of variants.
+The tables in `src/data/headword-relationships` index reviewed spellings
+by their uppercase keys. Each headword is implicit and can have both kinds of variants.
 Predictable agreement and regular noun inflections can contribute
 at most one point in total towards another form’s automatic hint threshold of
 three. Other verified links, including verbs, share the count only. Unmapped
@@ -1022,7 +1022,17 @@ keeps distinct accents (ΠΟΡΤΟΚΆΛΙ and ΠΟΡΤΟΚΑΛΊ), noun pairs (
 and ambiguous spellings such as ΚΑΦΈ separate. Keep the ordinary Unicode
 uppercase key. Locale-specific Greek uppercasing can remove tonos.
 
-For ES, EN and EL, submit the first checked answer once via
+German (`de`) keeps the reviewed spellings for display. Use
+`getReviewedWordFormSpelling(lang, wordForm)` with the existing display
+fallback for unknown forms. For example, STRASSEN displays as Straßen.
+Scores and exports keep their existing keys. The keys cannot distinguish
+case or recover the difference between ß and ss. The table leaves ambiguous
+forms such as WEISS, SCHWAMM, SPIELE and WAREN independent. It does not
+infer senses or combine separated verb particles. Katze and Katzen can lend
+one hint point. Haus and Häuser, gut and besser, and gehen and ging share
+only the vocabulary count. The explicit list is a subset of German inflections.
+
+For ES, EN, EL and DE, submit the first checked answer once via
 `recordWordFormAttempts(lang, attempts)`. Grade each tested spelling as
 `correct` (+1 to 100), `incorrect` (−5 to a floor of 1 for positive scores)
 or `assisted` (no increment). Include incidental prompt forms as `exposure`

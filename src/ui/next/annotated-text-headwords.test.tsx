@@ -4,7 +4,7 @@ import { expect, it, vi } from "vitest";
 
 const state = vi.hoisted(() => ({ streaks: {} as Record<string, number> }));
 vi.mock("./user-word-streaks.js", () => ({
-  useOptionalUserWordStreaksData: () => ({ userWordStreaks: { el: state.streaks, es: state.streaks, en: state.streaks } }),
+  useOptionalUserWordStreaksData: () => ({ userWordStreaks: { de: state.streaks, el: state.streaks, es: state.streaks, en: state.streaks } }),
 }));
 import { AnnotatedTextView } from "./annotated-text.js";
 
@@ -44,4 +44,12 @@ it("borrows a single point for Greek comprehension but keeps recall and verbs in
   expect(render("el", "γάτες", scores)).not.toContain("test-translation");
   expect(render("el", "γάτες", scores, "form")).toContain("test-translation");
   expect(render("el", "έφαγε", scores)).toContain("test-translation");
+});
+
+it("uses German agreement for comprehension and keeps changed stems and exact recall independent", () => {
+  const scores = { ROT: 10, ROTE: 2, HAUS: 10, HÄUSER: 2, GEHEN: 100, GING: 2 };
+  expect(render("de", "rote", scores)).not.toContain("test-translation");
+  expect(render("de", "rote", scores, "form")).toContain("test-translation");
+  expect(render("de", "Häuser", scores)).toContain("test-translation");
+  expect(render("de", "ging", scores)).toContain("test-translation");
 });

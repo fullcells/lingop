@@ -1,4 +1,5 @@
 import { canonicalStreaks, wordFormKey } from "./word-form-key.js";
+import { germanHeadwords, germanSpelling } from "../data/headword-relationships/de.js";
 import { greekHeadwords } from "../data/headword-relationships/el.js";
 import { englishHeadwords } from "../data/headword-relationships/en.js";
 import { spanishHeadwords } from "../data/headword-relationships/es.js";
@@ -36,10 +37,16 @@ function indexRelationships(data: HeadwordRelationships) {
 }
 
 const relationships = new Map([
+  ["de", indexRelationships(germanHeadwords)],
   ["el", indexRelationships(greekHeadwords)],
   ["es", indexRelationships(spanishHeadwords)],
   ["en", indexRelationships(englishHeadwords)],
 ]);
+
+/** Reviewed spelling for display only. Keep using wordFormKey for scores and exports. */
+export function getReviewedWordFormSpelling(lang: string, wordForm: string): string | undefined {
+  return lang === "de" ? germanSpelling(wordFormKey(wordForm)) : undefined;
+}
 
 export type WordFormHintMode = "comprehension" | "form";
 

@@ -12,7 +12,7 @@ import React, {
   type ReactNode,
 } from "react";
 
-import type { EncounteredHeadword } from "../../core/headword-progress.js";
+import { getReviewedWordFormSpelling, type EncounteredHeadword } from "../../core/headword-progress.js";
 import { getLang, getLangScript } from "../../core/language/index.js";
 import { WORD_STREAKS_MASTERY_THRESHOLD } from "../../core/word-lists.js";
 import { useOAT } from "../../oat/react/index.js";
@@ -140,7 +140,7 @@ export function WordChipsArrayView({
   }, [lang, showWordStreaks, needsStreaks, ensureUserWordStreaksForLang]);
 
   const displayCase = (word: string) =>
-    resolveWordDisplayCase({ word, isLangCaseSensitive, canonicalWordCases });
+    getReviewedWordFormSpelling(lang, word) ?? resolveWordDisplayCase({ word, isLangCaseSensitive, canonicalWordCases });
 
   const handleWordTap = useCallback<L10nWordTapHandler>(
     (word, event) => {

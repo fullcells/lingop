@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { getEffectiveHintStreak, getHeadwordProgress } from "./headword-progress.js";
+import { getEffectiveHintStreak, getHeadwordProgress, getReviewedWordFormSpelling } from "./headword-progress.js";
 import { deleteWordStreaks, setWordStreaksByDelta, setWordStreaksToValue } from "./user-word-streaks.js";
 import { wordListProgressV3 } from "./word-list-display-v3.js";
+import { germanHeadwords } from "../data/headword-relationships/de.js";
 import { greekHeadwords } from "../data/headword-relationships/el.js";
 import { englishHeadwords } from "../data/headword-relationships/en.js";
 import { spanishHeadwords } from "../data/headword-relationships/es.js";
@@ -87,7 +88,7 @@ describe("headword progress", () => {
     expect(wordListProgressV3(tree, { ROJAS: 0 })).toEqual({ total: 2, seen: 1 });
   });
 
-  for (const [lang, data] of [["el", greekHeadwords], ["es", spanishHeadwords], ["en", englishHeadwords]] as const) {
+  for (const [lang, data] of [["de", germanHeadwords], ["el", greekHeadwords], ["es", spanishHeadwords], ["en", englishHeadwords]] as const) {
     it(`checks every ${lang} link in both directions and keeps the policy order-independent`, () => {
       for (const section of ["separateStreaks", "sharedStreaks"] as const) {
         for (const [head, forms] of Object.entries(data[section])) {
@@ -153,5 +154,57 @@ describe("Modern Greek headwords", () => {
       headword: "ΤΡΏΩ", headwordStreakTotal: 102, effectiveHintStreak: 2,
     });
     expect(p.getWordFormProgress("φάει").effectiveHintStreak).toBe(0);
+  });
+});
+
+describe("German headwords", () => {
+  it("keeps umlaut plurals separate for recall and only lends a hint across transparent endings", () => {
+    const p = getHeadwordProgress("de", { HAUS: 8, "HA\u0308USER": 2, HÄUSER: 1, KATZEN: 2, KATZE: 10 });
+    expect(p).toMatchObject({ headwordCount: 2, wordFormCount: 4 });
+    expect(p.getWordFormProgress("Häuser")).toMatchObject({
+      headword: "HAUS", wordFormStreak: 2, headwordStreakTotal: 10, effectiveHintStreak: 2,
+    });
+    expect(p.getWordFormProgress("Hauses").effectiveHintStreak).toBe(1);
+    expect(p.getWordFormProgress("Katzen").effectiveHintStreak).toBe(3);
+    expect(p.getHeadword("Hauser")).toBe("HAUSER");
+    expect(p.getNewHeadwordForms(["Häusern", "rote", "rotes", "ging", "gegangen"])).toEqual(["rote", "ging"]);
+  });
+
+  it("keeps case collisions, particles and compounds independent", () => {
+    const p = getHeadwordProgress("de", {});
+    for (const form of ["WEISS", "SCHWAMM", "SPIELE", "WAREN", "SCHLOSS", "MASSEN", "BÄNKE",
+      "LIEBE", "SEINE", "MACHT", "AN", "RUFT AN", "HAUSTÜR", "KATZENFUTTER"]) {
+      expect(p.getHeadword(form)).toBe(form);
+    }
+    expect(p.getHeadword("angerufen")).toBe("ANRUFEN");
+    expect(p.getHeadword("gegangen")).toBe("GEHEN");
+    expect(p.getHeadword("größer")).toBe("GROSS");
+    expect(getHeadwordProgress("en", {}).getHeadword("Häuser")).toBe("HÄUSER");
+  });
+
+  it("keeps stored keys and displays reviewed nouns and sharp s without inventing a score", () => {
+    const raw = Object.freeze({ STRASSEN: 0, GING: 2, GEGANGEN: 4 });
+    const p = getHeadwordProgress("de", raw);
+    expect(p.getEncounteredHeadwords("Straße")).toEqual([
+      { headword: "STRASSE", wordForms: ["STRASSEN"], headwordStreakTotal: 0 },
+    ]);
+    expect(p.getHeadwordListProgress(["Straßen", "Straße", "gehen", "gehe"])).toEqual({ seen: 2, total: 2 });
+    expect(p.getWordFormProgress("gehen")).toMatchObject({ wordFormStreak: 0, effectiveHintStreak: 0 });
+    expect(getReviewedWordFormSpelling("de", "STRASSE")).toBe("Straße");
+    expect(getReviewedWordFormSpelling("de", "ha\u0308user")).toBe("Häuser");
+    expect(getReviewedWordFormSpelling("de", "GRÖSSER")).toBe("größer");
+    expect(getReviewedWordFormSpelling("de", "WEISS")).toBeUndefined();
+    expect(getReviewedWordFormSpelling("en", "STRASSE")).toBeUndefined();
+    expect(deleteWordStreaks(raw, ["Straßen"])).toEqual({ GING: 2, GEGANGEN: 4 });
+  });
+
+  it("round-trips every displayed German spelling to the exact key used by controls", () => {
+    for (const groups of Object.values(germanHeadwords)) {
+      for (const [headword, forms] of Object.entries(groups)) {
+        for (const key of [headword, ...forms]) {
+          expect(getReviewedWordFormSpelling("de", key)?.toUpperCase().normalize("NFC")).toBe(key);
+        }
+      }
+    }
   });
 });
