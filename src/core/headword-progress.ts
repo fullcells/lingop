@@ -1,5 +1,6 @@
 import { canonicalStreaks, wordFormKey } from "./word-form-key.js";
 import { germanHeadwords, germanSpelling } from "../data/headword-relationships/de.js";
+import { galicianHeadwords } from "../data/headword-relationships/gl.js";
 import { greekHeadwords } from "../data/headword-relationships/el.js";
 import { englishHeadwords } from "../data/headword-relationships/en.js";
 import { spanishHeadwords } from "../data/headword-relationships/es.js";
@@ -39,6 +40,7 @@ function indexRelationships(data: HeadwordRelationships) {
 const relationships = new Map([
   ["de", indexRelationships(germanHeadwords)],
   ["el", indexRelationships(greekHeadwords)],
+  ["gl", indexRelationships(galicianHeadwords)],
   ["es", indexRelationships(spanishHeadwords)],
   ["en", indexRelationships(englishHeadwords)],
 ]);

@@ -3,6 +3,7 @@ import { getEffectiveHintStreak, getHeadwordProgress, getReviewedWordFormSpellin
 import { deleteWordStreaks, setWordStreaksByDelta, setWordStreaksToValue } from "./user-word-streaks.js";
 import { wordListProgressV3 } from "./word-list-display-v3.js";
 import { germanHeadwords } from "../data/headword-relationships/de.js";
+import { galicianHeadwords } from "../data/headword-relationships/gl.js";
 import { greekHeadwords } from "../data/headword-relationships/el.js";
 import { englishHeadwords } from "../data/headword-relationships/en.js";
 import { spanishHeadwords } from "../data/headword-relationships/es.js";
@@ -88,7 +89,7 @@ describe("headword progress", () => {
     expect(wordListProgressV3(tree, { ROJAS: 0 })).toEqual({ total: 2, seen: 1 });
   });
 
-  for (const [lang, data] of [["de", germanHeadwords], ["el", greekHeadwords], ["es", spanishHeadwords], ["en", englishHeadwords]] as const) {
+  for (const [lang, data] of [["de", germanHeadwords], ["el", greekHeadwords], ["gl", galicianHeadwords], ["es", spanishHeadwords], ["en", englishHeadwords]] as const) {
     it(`checks every ${lang} link in both directions and keeps the policy order-independent`, () => {
       for (const section of ["separateStreaks", "sharedStreaks"] as const) {
         for (const [head, forms] of Object.entries(data[section])) {
@@ -206,5 +207,34 @@ describe("German headwords", () => {
         }
       }
     }
+  });
+});
+
+describe("Galician headwords", () => {
+  it("counts attached pronouns together but never transfers their scores", () => {
+    const streaks = Object.freeze({ GÚSTAME: 9, GÚSTOCHE: 2, GÚSTASME: 0, TES: 7, TEÑO: 3 });
+    const progress = getHeadwordProgress("gl", streaks);
+    expect(progress.headwordCount).toBe(2);
+    expect(progress.wordFormCount).toBe(5);
+    expect(progress.getWordFormProgress("gu\u0301stoche")).toMatchObject({
+      headword: "GUSTAR", headwordStreakTotal: 11, effectiveHintStreak: 2,
+    });
+    expect(progress.getHeadword("teñen")).toBe("TER");
+    for (const mode of ["form", "comprehension"] as const) {
+      expect(getEffectiveHintStreak("gl", streaks, "gústasme", mode)).toBe(0);
+      expect(getEffectiveHintStreak("gl", streaks, "gústalle", mode)).toBe(0);
+    }
+  });
+
+  it("keeps accents, ambiguous words and contractions distinct", () => {
+    const progress = getHeadwordProgress("gl", { MAZÁ: 9, MAZÁS: 1 });
+    for (const word of ["A", "Á", "O", "AO", "DA", "DO", "NA", "FOI", "FUI", "SON", "CASA", "COMO", "E", "CAL", "CANTOS", "FALO", "NON ME GUSTA"]) {
+      expect(progress.getHeadword(word)).toBe(word);
+    }
+    expect(progress.getHeadword("é")).toBe("SER");
+    expect(progress.getNewHeadwordForms(["bebendo", "bebo", "libros", "libro"])).toEqual(["bebendo", "libros"]);
+    expect(progress.getWordFormProgress("mazás").effectiveHintStreak).toBe(2);
+    expect(getEffectiveHintStreak("gl", { MAZÁ: 9, MAZÁS: 1 }, "mazás", "form")).toBe(1);
+    expect(getHeadwordProgress("es", {}).getHeadword("gústasme")).toBe("GÚSTASME");
   });
 });

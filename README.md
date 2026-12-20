@@ -980,7 +980,7 @@ const localization = await lingoData.fetchLocalization({
 const annotation = await lingoData.fetchAnnotation({ localization });
 ```
 
-## Spanish, English, Modern Greek and German headword progress
+## Spanish, English, Modern Greek, German and Galician headword progress
 
 ```ts
 import { getHeadwordProgress } from "lingop/core";
@@ -1032,7 +1032,13 @@ infer senses or combine separated verb particles. Katze and Katzen can lend
 one hint point. Haus and Häuser, gut and besser, and gehen and ging share
 only the vocabulary count. The explicit list is a subset of German inflections.
 
-For ES, EN, EL and DE, submit the first checked answer once via
+Galician (`gl`) groups selected inflections and attached pronouns as written.
+LIBROS can lend LIBRO one hint point. GÚSTASME and GÚSTOCHE both count
+towards GUSTAR but need separate practice. Accents distinguish E from É.
+Ambiguous forms like SON and FOI, and contractions like Á and DO, keep
+their own entries. The table makes no assumptions about unknown endings.
+
+For ES, EN, EL, DE and GL, submit the first checked answer once via
 `recordWordFormAttempts(lang, attempts)`. Grade each tested spelling as
 `correct` (+1 to 100), `incorrect` (−5 to a floor of 1 for positive scores)
 or `assisted` (no increment). Include incidental prompt forms as `exposure`
