@@ -76,6 +76,55 @@ function makeSupabaseClient(
 }
 
 describe("fetchAnnotationsBatch", () => {
+  it("keeps Thai readings scoped to the lesson, including a cached unresolved word", async () => {
+    const text = "ชุดเดรส";
+    const ref = { db: { table: "translations", column: "target_text", id: 123 } };
+    const lesson = { ...makeAnnotatedText(text, ref), lang: "th" };
+    const reviewed = { ...lesson, ref: { file: "WORDS" }, containsPhonetics: true,
+      tokens: [{ text, isWord: 1, phoneticToken: [[text, "reviewed"]] }] } satisfies AnnotatedText;
+    const fetchImpl = vi.fn<FetchAnnotationFetch>(async () => ({
+      ok: true, status: 200, text: async () => "", json: async () => [lesson],
+    }));
+    const request = {
+      localization: makeLocalization({
+        text, l10n_lang: "th", translationRow: { id: 123 },
+        sourceContent: { owner_id: null, lang: "en", text: "dress", ref: { file: "lingodex" } },
+      }),
+      annotationsByLangNTextCache: { current: { th: { [text]: [reviewed] } } },
+      fetchImpl,
+    };
+    for (let i = 0; i < 2; i++) {
+      expect(await fetchAnnotationsBatch({ items: [request] })).toEqual([lesson]);
+    }
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+    expect(request.annotationsByLangNTextCache.current.th[text]).toEqual([reviewed, lesson]);
+  });
+
+  it("reads one's own Thai rows through the batched backend and caches the resulting readings", async () => {
+    const ref = { db: { table: "custom_sources", column: "text", id: 1 } };
+    const from = vi.fn();
+    const supabaseClient = { from, auth: { getSession: async () => ({
+      data: { session: { user: { id: "owner" }, access_token: "fixture" } },
+    }) } };
+    const annotations = ["ไทย", "ห้อง"].map((text): AnnotatedText => ({
+      ...makeAnnotatedText(text, ref), lang: "th", owner_id: "owner", containsPhonetics: true,
+      tokens: [{ text, isWord: 1, phoneticToken: [[text, "supplied"]] }],
+    }));
+    const annotateFetchImpl = vi.fn<FetchAnnotationFetch>(async () => ({
+      ok: true, status: 200, text: async () => "",
+      json: async () => ({ langHasPhonetics: true, annotatedTexts: annotations }),
+    }));
+    const items = annotations.map(({ lang_text: text }) => ({
+      localization: makeLocalization({ text, l10n_lang: "th",
+        sourceContent: { owner_id: "owner", lang: "th", text, ref } }),
+      annotationsByLangNTextCache: { current: {} }, supabaseClient, annotateFetchImpl,
+    }));
+    expect(await fetchAnnotationsBatch({ items })).toEqual(annotations);
+    expect(await fetchAnnotationsBatch({ items })).toEqual(annotations);
+    expect(from).not.toHaveBeenCalled();
+    expect(annotateFetchImpl).toHaveBeenCalledTimes(1);
+  });
+
   it("returns a matching annotation from caller cache", async () => {
     const ref = { db: { table: "custom_sources", column: "text", id: 1 } };
     const cachedText = makeAnnotatedText("hello", ref);

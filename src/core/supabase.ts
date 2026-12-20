@@ -60,6 +60,7 @@ export type SupabaseRuntimeClient = {
       data: {
         session: {
           access_token: string;
+          user?: { id: string } | null;
         } | null;
       };
       error?: unknown;

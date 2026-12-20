@@ -358,7 +358,9 @@ export async function fetchAnnotationsBatch({
       continue;
     }
 
-    if (state.belongsToPublicSuperAdmin) {
+    // The same Thai text can have different reviewed readings in a lesson,
+    // a WORDS entry and a transient translation. Keep each reference intact.
+    if (state.belongsToPublicSuperAdmin && state.lang !== "th") {
       state.output = cachedATexts.find((annotatedText) =>
         annotationTextMatchesState(annotatedText, state),
       ) ?? null;
@@ -447,6 +449,22 @@ export async function fetchAnnotationsBatch({
   await Promise.all(
     statesToCheck.map(async (state) => {
       try {
+        // For the signed-in owner's own Thai content, let the batched owner
+        // endpoint read the row and supply legacy gaps in one request. Other
+        // readers still use the RLS-bound table, including shared documents.
+        if (state.lang === "th" && !state.belongsToPublicSuperAdmin &&
+            !state.accessToken && !state.getAccessToken) {
+          const owner = state.localization.translationRow?.owner_id ?? state.localization.sourceContent.owner_id;
+          if (owner) {
+            const result = await asSupabaseRuntimeClient(state.supabaseClient)?.auth?.getSession?.()
+              .catch(() => null);
+            const session = result?.data.session;
+            if (session?.user?.id === owner && session.access_token) {
+              state.accessToken = session.access_token;
+              return;
+            }
+          }
+        }
         const fetchedAnnotationEntries = await fetchAnnotationDataForState(state);
         const fetchedAnnotatedTexts = fetchedAnnotationEntries
           .map((entry) => convertAnnotatedEntryToAText(entry))
