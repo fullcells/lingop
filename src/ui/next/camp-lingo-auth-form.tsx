@@ -1,15 +1,10 @@
 "use client";
 
-import {
-  type FormEvent,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-} from "react";
+import { type FormEvent, useEffect, useMemo, useRef, useState } from "react";
 
 import { useOAT } from "../../oat/react/index.js";
 import { useOptionalLingopClientData } from "../../react/lingop-client-data-context.js";
+import { ConfirmSignup } from "./confirm-signup.js";
 
 const GOOGLE_IDENTITY_SCRIPT_ID = "lingop-google-identity-services";
 const GOOGLE_IDENTITY_SCRIPT_URL = "https://accounts.google.com/gsi/client";
@@ -18,7 +13,8 @@ const GOOGLE_CLIENT_ID =
 const CAMP_LINGO_ICON_URL =
   "https://camplingo.com/camplingo/favicon/favicon-96x96.png";
 
-type AuthErrorLike = { message?: string } | string | null | undefined;
+type AuthErrorLike =
+  { message?: string; code?: string } | string | null | undefined;
 type AuthResult = Promise<{
   data?: { session?: unknown } | null;
   error?: AuthErrorLike;
@@ -31,6 +27,15 @@ export type CampLingoAuthSupabaseClient = {
       password: string;
     }): AuthResult;
     signUp(credentials: { email: string; password: string }): AuthResult;
+    verifyOtp(credentials: {
+      email: string;
+      token: string;
+      type: "email";
+    }): AuthResult;
+    resend(credentials: {
+      email: string;
+      type: "signup";
+    }): Promise<{ error?: AuthErrorLike }>;
     signInWithIdToken(credentials: {
       provider: "google";
       token: string;
@@ -43,10 +48,7 @@ type GoogleCredentialResponse = {
 };
 
 export type CampLingoGoogleButtonTheme =
-  | "outline"
-  | "filled_blue"
-  | "filled_black"
-  | "outline_dark";
+  "outline" | "filled_blue" | "filled_black" | "outline_dark";
 
 type GoogleIdentityServices = {
   accounts: {
@@ -79,7 +81,9 @@ let googleIdentityScriptPromise: Promise<GoogleIdentityServices> | null = null;
 
 function loadGoogleIdentityServices(): Promise<GoogleIdentityServices> {
   if (typeof window === "undefined") {
-    return Promise.reject(new Error("Google Identity Services requires a browser."));
+    return Promise.reject(
+      new Error("Google Identity Services requires a browser."),
+    );
   }
   if (window.google) return Promise.resolve(window.google);
   if (googleIdentityScriptPromise) return googleIdentityScriptPromise;
@@ -91,7 +95,9 @@ function loadGoogleIdentityServices(): Promise<GoogleIdentityServices> {
         return;
       }
       googleIdentityScriptPromise = null;
-      reject(new Error("Google Identity Services loaded without its browser API."));
+      reject(
+        new Error("Google Identity Services loaded without its browser API."),
+      );
     };
     const handleError = () => {
       googleIdentityScriptPromise = null;
@@ -132,11 +138,15 @@ export type CampLingoAuthFormProps = {
   /**
    * Runs once a sign-in succeeds. The form stays busy afterwards, while the
    * consumer navigates or closes it; a returned promise that rejects, or a
-   * thrown error, shows the error and releases the form. A sign-up still
-   * waiting on email confirmation has no session and releases the form.
+   * thrown error, shows the error and releases the form. Pending signups
+   * stay in this form until verification returns a session.
    */
   onSuccessfulAuth?: (authMode: CampLingoAuthFormMode) => void | Promise<void>;
   hideLoginSignupModeSwitcher?: boolean;
+  /** Routed forms can keep login and signup in their own URLs. */
+  modeSwitchHref?: string;
+  /** Use an app's existing Google OAuth redirect instead of the GIS popup. */
+  onGoogleRedirect?: () => Promise<void>;
   /** Temporarily used by legacy OA/OS consumers that disable Google auth. */
   isGoogleAuthVisible?: boolean;
   /** Uses one of Google Identity Services' native button themes. */
@@ -211,6 +221,8 @@ export function CampLingoAuthForm({
   initialMode = CampLingoAuthFormMode.LOG_IN,
   onSuccessfulAuth,
   hideLoginSignupModeSwitcher = false,
+  modeSwitchHref,
+  onGoogleRedirect,
   isGoogleAuthVisible = true,
   googleButtonTheme = "outline",
   className,
@@ -226,6 +238,8 @@ export function CampLingoAuthForm({
   const [errorMessage, setErrorMessage] = useState("");
   const [loading, setLoading] = useState(false);
   const [mode, setMode] = useState<CampLingoAuthFormMode>(initialMode);
+  const [pending, setPending] = useState<CampLingoAuthFormMode | null>(null);
+  const inFlight = useRef(false);
   const emailInputRef = useRef<HTMLInputElement>(null);
   const googleButtonRef = useRef<HTMLDivElement>(null);
   const modeRef = useRef(mode);
@@ -242,6 +256,8 @@ export function CampLingoAuthForm({
 
   useEffect(() => {
     setMode(initialMode);
+    setPending(null);
+    setErrorMessage("");
   }, [initialMode]);
 
   useEffect(() => {
@@ -258,7 +274,13 @@ export function CampLingoAuthForm({
   }, []);
 
   useEffect(() => {
-    if (!isGoogleAuthVisible || !googleButtonRef.current) return;
+    if (
+      pending ||
+      onGoogleRedirect ||
+      !isGoogleAuthVisible ||
+      !googleButtonRef.current
+    )
+      return;
 
     let cancelled = false;
     const button = googleButtonRef.current;
@@ -268,21 +290,25 @@ export function CampLingoAuthForm({
         google.accounts.id.initialize({
           client_id: GOOGLE_CLIENT_ID,
           callback: (response) => {
-            if (!response.credential) return;
+            if (cancelled || !response.credential || inFlight.current) return;
+            inFlight.current = true;
             const credential = response.credential;
             setLoading(true);
             setErrorMessage("");
             void (async () => {
               try {
-                const { error } = await authSupabaseClient.auth.signInWithIdToken({
-                  provider: "google",
-                  token: credential,
-                });
+                const { data, error } =
+                  await authSupabaseClient.auth.signInWithIdToken({
+                    provider: "google",
+                    token: credential,
+                  });
                 if (error) throw error;
+                if (!data?.session)
+                  throw new Error(OAT("Sign-in failed. Please try again."));
                 // Stays busy on success: see handleSubmit.
                 await onSuccessfulAuthRef.current?.(modeRef.current);
               } catch (error) {
-                console.error("Continue-with-Google Error:", error);
+                inFlight.current = false;
                 setErrorMessage(authErrorMessage(error as AuthErrorLike));
                 setLoading(false);
               }
@@ -307,10 +333,47 @@ export function CampLingoAuthForm({
       cancelled = true;
       button.replaceChildren();
     };
-  }, [authSupabaseClient, googleButtonTheme, isGoogleAuthVisible]);
+  }, [
+    authSupabaseClient,
+    googleButtonTheme,
+    isGoogleAuthVisible,
+    onGoogleRedirect,
+    pending,
+    OAT,
+  ]);
+
+  function switchMode(next: CampLingoAuthFormMode) {
+    setErrorMessage("");
+    setPassword("");
+    setConfirmPassword("");
+    setPending(null);
+    setMode(next);
+  }
+
+  function awaitVerification() {
+    setPending(mode);
+    setPassword("");
+    setConfirmPassword("");
+  }
+
+  async function redirectToGoogle() {
+    if (!onGoogleRedirect || inFlight.current) return;
+    inFlight.current = true;
+    setLoading(true);
+    setErrorMessage("");
+    try {
+      await onGoogleRedirect();
+    } catch {
+      setErrorMessage(OAT("Sign-in failed. Please try again."));
+    } finally {
+      inFlight.current = false;
+      setLoading(false);
+    }
+  }
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (inFlight.current) return;
     setErrorMessage("");
 
     if (
@@ -321,6 +384,7 @@ export function CampLingoAuthForm({
       return;
     }
 
+    inFlight.current = true;
     setLoading(true);
     // A sign-in that opened a session keeps the form busy until the consumer
     // navigates away or unmounts it, so the page never looks idle between a
@@ -329,11 +393,26 @@ export function CampLingoAuthForm({
     try {
       const { data, error } =
         mode === CampLingoAuthFormMode.LOG_IN
-          ? await authSupabaseClient.auth.signInWithPassword({ email, password })
+          ? await authSupabaseClient.auth.signInWithPassword({
+              email,
+              password,
+            })
           : await authSupabaseClient.auth.signUp({ email, password });
 
       if (error) {
         let message = authErrorMessage(error);
+        if (
+          mode === CampLingoAuthFormMode.LOG_IN &&
+          ((typeof error === "object" &&
+            error.code === "email_not_confirmed") ||
+            message === "Email not confirmed")
+        ) {
+          awaitVerification();
+          return;
+        }
+        if (typeof error === "object" && error.code === "user_already_exists") {
+          message = OAT("Please try logging in or resetting your password.");
+        }
         if (message === "Invalid login credentials") {
           message = OAT(
             "Sorry, that email-password pair didn't match any of our records. Please try again with different details.",
@@ -346,7 +425,12 @@ export function CampLingoAuthForm({
         return;
       }
 
-      signedIn = mode === CampLingoAuthFormMode.LOG_IN || Boolean(data?.session);
+      if (!data?.session) {
+        if (mode === CampLingoAuthFormMode.SIGN_UP) awaitVerification();
+        else setErrorMessage(OAT("Sign-in failed. Please try again."));
+        return;
+      }
+      signedIn = true;
       await onSuccessfulAuth?.(mode);
       // NOTE: Stripe-Customer-Existence takes a while for stripe.customers.search to recognize (30s+) - e.g. for checking subscriptions.
       // NOTE: Historically, for OA/OS: This will navigate to /os/index.tsx with 'from=signup' var, which causes /os/index.tsx's getServerSideProps to trigger '@/utils/serverOnly/createNewUserAssets'.
@@ -354,7 +438,10 @@ export function CampLingoAuthForm({
       signedIn = false;
       setErrorMessage(authErrorMessage(error as AuthErrorLike));
     } finally {
-      if (!signedIn) setLoading(false);
+      if (!signedIn) {
+        inFlight.current = false;
+        setLoading(false);
+      }
     }
   }
 
@@ -368,132 +455,167 @@ export function CampLingoAuthForm({
         <span>Camp Lingo</span>
         <img src={CAMP_LINGO_ICON_URL} alt="Camp Lingo Icon" />
       </div>
-      <h1>{mainLabel}</h1>
-
-      {isGoogleAuthVisible && (
+      {pending ? (
+        <ConfirmSignup
+          auth={authSupabaseClient.auth}
+          email={email}
+          sentOnSignup={pending === CampLingoAuthFormMode.SIGN_UP}
+          onVerified={() => onSuccessfulAuth?.(pending)}
+          onEdit={() => switchMode(mode)}
+          onLogin={() => switchMode(CampLingoAuthFormMode.LOG_IN)}
+          loginHref={modeSwitchHref}
+        />
+      ) : (
         <>
-          <div
-            ref={googleButtonRef}
-            className="lingop-camp-lingo-auth-form__google"
-          />
-          <div className="lingop-camp-lingo-auth-form__separator">
-            <span />
-            <small>{OAT("or")}</small>
-            <span />
-          </div>
+          <h1>{mainLabel}</h1>
+
+          {isGoogleAuthVisible && (
+            <>
+              {onGoogleRedirect ? (
+                <button
+                  className="lingop-camp-lingo-auth-form__redirect"
+                  type="button"
+                  disabled={loading}
+                  onClick={redirectToGoogle}
+                >
+                  {OAT("Continue with Google")}
+                </button>
+              ) : (
+                <div
+                  ref={googleButtonRef}
+                  className="lingop-camp-lingo-auth-form__google"
+                />
+              )}
+              <div className="lingop-camp-lingo-auth-form__separator">
+                <span />
+                <small>{OAT("or")}</small>
+                <span />
+              </div>
+            </>
+          )}
+
+          <form onSubmit={handleSubmit}>
+            <label className="lingop-camp-lingo-auth-form__field">
+              <span className="lingop-camp-lingo-auth-form__field-icon">
+                <FieldIcon type="email" />
+              </span>
+              <span className="lingop-camp-lingo-auth-form__visually-hidden">
+                {OAT("Email")}
+              </span>
+              <input
+                ref={emailInputRef}
+                name="email"
+                readOnly={loading}
+                type="email"
+                autoComplete="username"
+                placeholder={OAT("Email")}
+                value={email}
+                onChange={(event) => setEmail(event.target.value)}
+                required
+              />
+            </label>
+
+            <label className="lingop-camp-lingo-auth-form__field">
+              <span className="lingop-camp-lingo-auth-form__field-icon">
+                <FieldIcon type="password" />
+              </span>
+              <span className="lingop-camp-lingo-auth-form__visually-hidden">
+                {OAT("Password")}
+              </span>
+              <input
+                name="password"
+                readOnly={loading}
+                type="password"
+                autoComplete={
+                  mode === CampLingoAuthFormMode.LOG_IN
+                    ? "current-password"
+                    : "new-password"
+                }
+                placeholder={OAT("Password")}
+                value={password}
+                onChange={(event) => setPassword(event.target.value)}
+                required
+                minLength={6}
+              />
+            </label>
+
+            {mode === CampLingoAuthFormMode.LOG_IN && (
+              <a
+                className="lingop-camp-lingo-auth-form__forgot-password"
+                href={resetPasswordURL}
+              >
+                {OAT("Forgot Password")}
+              </a>
+            )}
+
+            {mode === CampLingoAuthFormMode.SIGN_UP && (
+              <label className="lingop-camp-lingo-auth-form__field">
+                <span className="lingop-camp-lingo-auth-form__field-icon">
+                  <FieldIcon type="password" />
+                </span>
+                <span className="lingop-camp-lingo-auth-form__visually-hidden">
+                  {OAT("Re-Type Password")}
+                </span>
+                <input
+                  name="confirmPassword"
+                  readOnly={loading}
+                  type="password"
+                  autoComplete="new-password"
+                  placeholder={OAT("Re-Type Password")}
+                  value={confirmPassword}
+                  onChange={(event) => setConfirmPassword(event.target.value)}
+                  required
+                  minLength={6}
+                />
+              </label>
+            )}
+
+            {errorMessage && (
+              <p className="lingop-camp-lingo-auth-form__error" role="alert">
+                {errorMessage}
+              </p>
+            )}
+
+            <button
+              className="lingop-camp-lingo-auth-form__submit"
+              type="submit"
+              disabled={loading || !email || !password}
+            >
+              {loading && (
+                <span className="lingop-camp-lingo-auth-form__spinner" />
+              )}
+              {mainLabel}
+            </button>
+
+            {!hideLoginSignupModeSwitcher && (
+              <p className="lingop-camp-lingo-auth-form__mode-switcher">
+                <span>
+                  {mode === CampLingoAuthFormMode.LOG_IN
+                    ? OAT("Don't have an account?")
+                    : OAT("Already have an account?")}
+                </span>{" "}
+                {modeSwitchHref ? (
+                  <a href={modeSwitchHref}>{oppositeModeLabel}</a>
+                ) : (
+                  <button
+                    disabled={loading}
+                    type="button"
+                    onClick={() =>
+                      switchMode(
+                        mode === CampLingoAuthFormMode.LOG_IN
+                          ? CampLingoAuthFormMode.SIGN_UP
+                          : CampLingoAuthFormMode.LOG_IN,
+                      )
+                    }
+                  >
+                    {oppositeModeLabel}
+                  </button>
+                )}
+              </p>
+            )}
+          </form>
         </>
       )}
-
-      <form onSubmit={handleSubmit}>
-        <label className="lingop-camp-lingo-auth-form__field">
-          <span className="lingop-camp-lingo-auth-form__field-icon">
-            <FieldIcon type="email" />
-          </span>
-          <span className="lingop-camp-lingo-auth-form__visually-hidden">
-            {OAT("Email")}
-          </span>
-          <input
-            ref={emailInputRef}
-            name="email"
-            type="email"
-            autoComplete="username"
-            placeholder={OAT("Email")}
-            value={email}
-            onChange={(event) => setEmail(event.target.value)}
-            required
-          />
-        </label>
-
-        <label className="lingop-camp-lingo-auth-form__field">
-          <span className="lingop-camp-lingo-auth-form__field-icon">
-            <FieldIcon type="password" />
-          </span>
-          <span className="lingop-camp-lingo-auth-form__visually-hidden">
-            {OAT("Password")}
-          </span>
-          <input
-            name="password"
-            type="password"
-            autoComplete={
-              mode === CampLingoAuthFormMode.LOG_IN
-                ? "current-password"
-                : "new-password"
-            }
-            placeholder={OAT("Password")}
-            value={password}
-            onChange={(event) => setPassword(event.target.value)}
-            required
-            minLength={6}
-          />
-        </label>
-
-        {mode === CampLingoAuthFormMode.LOG_IN && (
-          <a
-            className="lingop-camp-lingo-auth-form__forgot-password"
-            href={resetPasswordURL}
-          >
-            {OAT("Forgot Password")}
-          </a>
-        )}
-
-        {mode === CampLingoAuthFormMode.SIGN_UP && (
-          <label className="lingop-camp-lingo-auth-form__field">
-            <span className="lingop-camp-lingo-auth-form__field-icon">
-              <FieldIcon type="password" />
-            </span>
-            <span className="lingop-camp-lingo-auth-form__visually-hidden">
-              {OAT("Re-Type Password")}
-            </span>
-            <input
-              name="confirmPassword"
-              type="password"
-              autoComplete="new-password"
-              placeholder={OAT("Re-Type Password")}
-              value={confirmPassword}
-              onChange={(event) => setConfirmPassword(event.target.value)}
-              required
-              minLength={6}
-            />
-          </label>
-        )}
-
-        {errorMessage && (
-          <p className="lingop-camp-lingo-auth-form__error" role="alert">
-            {errorMessage}
-          </p>
-        )}
-
-        <button
-          className="lingop-camp-lingo-auth-form__submit"
-          type="submit"
-          disabled={loading || !email || !password}
-        >
-          {loading && <span className="lingop-camp-lingo-auth-form__spinner" />}
-          {mainLabel}
-        </button>
-
-        {!hideLoginSignupModeSwitcher && (
-          <p className="lingop-camp-lingo-auth-form__mode-switcher">
-            <span>
-              {mode === CampLingoAuthFormMode.LOG_IN
-                ? OAT("Don't have an account?")
-                : OAT("Already have an account?")}
-            </span>{" "}
-            <button
-              type="button"
-              onClick={() =>
-                setMode(
-                  mode === CampLingoAuthFormMode.LOG_IN
-                    ? CampLingoAuthFormMode.SIGN_UP
-                    : CampLingoAuthFormMode.LOG_IN,
-                )
-              }
-            >
-              {oppositeModeLabel}
-            </button>
-          </p>
-        )}
-      </form>
     </section>
   );
 }

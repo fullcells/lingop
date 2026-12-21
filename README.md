@@ -503,7 +503,11 @@ import "lingop/ui/next/camp-lingo-auth-form.css";
 />;
 ```
 
-After a successful sign-in the form keeps its spinner and disabled button until the consumer navigates away or unmounts it, so there is no idle-looking gap while the next screen loads. `onSuccessfulAuth` may return a promise: if it rejects (or throws), the form shows the error and becomes usable again. A sign-up that is still waiting on email confirmation has no session, so the form is released for it.
+The form calls `onSuccessfulAuth` only after Supabase returns a session. Keep the form mounted until then. On success it stays busy while the consumer navigates or unmounts it. A signup without a session stays in the same dialog for email verification. A password login that returns `email_not_confirmed` also opens this screen and offers to send a code on request. Verification continues the original action using the original form mode. Consumers should leave confirmation messaging, resend and verification to Lingop.
+
+Use [the confirmation email](docs/auth/confirm-signup.html) for the Supabase **Confirm signup** template with the subject **Verify your Camp Lingo email**. It needs the plain `{{ .Token }}` value. The form accepts 6–10 digits and preserves leading zeros. Check delivery in a capture inbox before activation. Keep Google, password recovery and address-change settings separate. Deploy compatible clients before enabling confirmation on a shared project.
+
+For separate login and signup routes, pass `modeSwitchHref` with the appropriate return destination. For an embedded form, omit the link to switch modes in place. `onGoogleRedirect` lets a consumer keep an existing OAuth redirect instead of the default Google Identity Services button. A redirect alone does not complete sign-in.
 
 The stylesheet provides the default Camp Lingo appearance. Consumers can override the `lingop-camp-lingo-auth-form*` classes or pass an additional root `className`.
 

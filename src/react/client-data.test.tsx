@@ -86,7 +86,7 @@ it("shares the legacy context and preserves client caches when voice policy chan
 
 it.each(["provider", "standalone", "override"])("submits the auth form with the %s client", async (mode) => {
   const makeAuth = () => ({
-    signInWithPassword: vi.fn(async () => ({ error: null })),
+    signInWithPassword: vi.fn(async () => ({ data: { session: { access_token: 'test' } }, error: null })),
     signUp: vi.fn(async () => ({ error: null })),
     signInWithIdToken: vi.fn(async () => ({ error: null })),
   });
