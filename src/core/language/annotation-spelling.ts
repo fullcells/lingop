@@ -4,6 +4,11 @@ import { defaultEnglishReading, isCampEnglishSystem, legacyDiacriticAccents, typ
 import type { SpellingSystem } from "./spelling-systems.js";
 import { getSpellingContent } from "./spelling-content.js";
 
+export type ReadingGuide = {
+  annotatedText: AnnotatedText;
+  preparedSpelling?: AnnotatedSpelling;
+};
+
 export type SpellingPart = {
   chars: string;
   spelling: string;

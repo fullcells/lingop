@@ -30,7 +30,14 @@ try {
   execFileSync(process.execPath, ["--input-type=module", "-e", `
     import assert from "node:assert/strict";
     import { prepareGlossEmoji, renderGlossEmojiHTML } from "lingop/ui";
-    import { GlossEmoji } from "lingop/ui/next";
+    import { GlossEmoji, FocusCalendar } from "lingop/ui/next";
+    import { useFocusCalendar } from "lingop/ui/next/calendar";
+    import { createCalendarFormatter, calendarDefaults, getCalendarTitleGuide } from "lingop/calendar";
+    assert.equal(typeof FocusCalendar, "function");
+    assert.equal(typeof useFocusCalendar, "function");
+    const format = createCalendarFormatter("ja", { ...calendarDefaults, inWords: true });
+    assert.equal(format(new Date(2026, 0, 1, 10, 9)).time, "午前十時九分");
+    assert.ok(await getCalendarTitleGuide("en", "Date & Time"));
     import { loadAnnotationAssets } from "lingop/annotation-assets";
     assert.equal(typeof loadAnnotationAssets, "function");
     assert.equal(typeof GlossEmoji, "function");
