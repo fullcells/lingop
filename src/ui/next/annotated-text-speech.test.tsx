@@ -13,6 +13,7 @@ let tree: ReactTestRenderer;
 
 beforeEach(() => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  vi.stubGlobal("SpeechSynthesisUtterance", class {});
   vi.spyOn(speech, "getActiveVoiceForLang").mockResolvedValue(voice);
   vi.spyOn(speech, "preloadSpeech").mockResolvedValue(undefined);
   vi.spyOn(speech, "speak").mockResolvedValue(undefined);
@@ -42,7 +43,9 @@ it("uses the same public content for preload and playback and shares overlapping
     expect(ref.current!.triggerSpeechSynthesis()).toBe(first);
     await first;
   });
-  expect(speech.speak).toHaveBeenCalledExactlyOnceWith(request);
+  expect(speech.speak).toHaveBeenCalledExactlyOnceWith({
+    ...request, signal: expect.any(AbortSignal), wordSpans: ["One"],
+  });
 });
 
 it("requires a reference for public cloud audio but allows a local browser voice", async () => {
@@ -62,6 +65,23 @@ it("requires a reference for public cloud audio but allows a local browser voice
   });
   expect(tree.root.findByType("button").props["aria-label"]).toBe("Play audio");
   await act(async () => ref.current!.triggerSpeechSynthesis());
-  expect(speech.speak).toHaveBeenCalledExactlyOnceWith({ text: "One", lang: "en", apiVoiceAccessProfile: "NONE" });
+  expect(speech.speak).toHaveBeenCalledExactlyOnceWith({
+    text: "One", lang: "en", apiVoiceAccessProfile: "NONE", signal: expect.any(AbortSignal), wordSpans: ["One"],
+  });
   expect(speech.preloadSpeech).not.toHaveBeenCalled();
+});
+
+it("uses the spoken expansion for both preload and playback without changing display or token boundaries", async () => {
+  const ref = createRef<AnnotatedTextViewHandle>();
+  await act(async () => {
+    tree = create(<AnnotatedTextView ref={ref} annotatedText={annotation} spokenText="One kilometre"
+      shouldPreloadSpeech apiVoiceAccessProfile="ALL" contentContext_forAPISpeech="LIMITED_TEMP_ANON" />);
+  });
+  expect(tree.root.findByProps({ className: "main-text" }).children).toEqual(["One"]);
+  await act(async () => ref.current!.triggerSpeechSynthesis());
+  const request = {
+    text: "One kilometre", lang: "en", apiVoiceAccessProfile: "ALL", contentContext: "LIMITED_TEMP_ANON",
+  };
+  expect(speech.preloadSpeech).toHaveBeenCalledExactlyOnceWith(request);
+  expect(speech.speak).toHaveBeenCalledExactlyOnceWith({ ...request, signal: expect.any(AbortSignal) });
 });

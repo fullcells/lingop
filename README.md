@@ -482,6 +482,51 @@ representation; upgrade it together with the Korean alignment regression tests.
 Mutable custom dictionaries are disabled to keep the local output deterministic.
 Backend-provided phonetics still take precedence over these local fallbacks.
 
+## One settings dialog for multiple features
+
+Mount `SettingsProvider` inside the existing `LingopClientDataProvider`,
+`OATDataProvider` and `UserLingoPrefsDataProvider`. The app supplies its
+accessible dialog or sheet. Lingop mounts one `SettingsVoicesNAnnotationsUI`
+when opened, so hidden settings do no voice or preview work.
+
+```tsx
+import { SettingsProvider, useOpenSettings } from "lingop/ui/next";
+import "lingop/ui/next/settings-voices-n-annotations.css";
+
+function Toolbar() {
+  const open = useOpenSettings();
+  const openPractice = useOpenSettings("practice");
+  return <>
+    <button onClick={open}>Settings</button>
+    <button onClick={openPractice}>Practice settings</button>
+  </>;
+}
+
+<SettingsProvider guiLang={guiLang} focusLang={focusLang}
+  customPages={{
+    practice: {
+      section: "Exercises", icon: "✏️", title: "Practice settings",
+      render: goBack => <PracticeOptions onDone={goBack} />,
+    },
+  }}
+  renderDialog={({ open, onOpenChange, children }) => (
+    <AppDialog title="Settings" open={open} onOpenChange={onOpenChange}>
+      {children}
+    </AppDialog>
+  )}>
+  <Toolbar />
+  <App />
+</SettingsProvider>;
+```
+
+`AppDialog` and `PracticeOptions` are app components. Localize the supplied
+labels in the app. The same `customPages` works directly on
+`SettingsVoicesNAnnotationsUI` for a dedicated settings screen. Set `section`
+to add a navigation row before Audio and optionally supply `overview` for
+extra controls beneath it. Omit `section` when creating the link yourself with
+`overviewContent={pageLink => ...}`. Back returns to the overview. A missing
+page also opens the overview.
+
 ## Camp Lingo Auth Form in Next.js
 
 `CampLingoAuthForm` is the shared Camp Lingo browser login/signup UI. It owns the common Camp Lingo branding and labels, email/password flows, Google Identity Services integration, and forgot-password destination. It uses basic DOM elements and stable class names so consumers can override its appearance without taking on a UI-framework dependency.
@@ -1750,6 +1795,56 @@ Consumers can override its font stacks with CSS custom properties:
   --lingop-atv-bw-emoji-font-family: "My Monochrome Emoji", sans-serif;
 }
 ```
+
+## Speakable labels
+
+For a short label, `SpeakableText` puts an optional passive `AnnotatedTextView`
+inside one keyboard-accessible button. Share `useSpeechPlayback(focusLang)`
+across related readings so choosing one stops the previous one. The session
+reads the current voice and speed on demand. It uses the surrounding client
+profile (browser-only by default). For cloud speech, explicitly supply
+`contentContext` and the appropriate `contentRef` or client in the second
+argument. The hook never preloads audio.
+
+```tsx
+import { useOAT } from "lingop/oat/react";
+import { BilingualLabel, SpeakableText, useSpeechPlayback } from "lingop/ui/next";
+import "lingop/ui/next/annotated-text.css";
+
+const playback = useSpeechPlayback(focusLang);
+const { OAT, OAT2, getStaticFocusLangAText } = useOAT();
+
+<BilingualLabel playback={playback} label={OAT("Practice")}
+  translation={OAT2("Practice")} prepared={getStaticFocusLangAText("Practice")} />;
+
+<SpeakableText playback={playback} readingId="distance" text={shortDistance}
+  spokenText={spokenDistance} guide={distanceGuide} singleLine />;
+```
+
+Keep the literal translation calls in the app for OAT preflight.
+`BilingualLabel` displays identical translations once, keeps the focus label
+speakable with guides hidden, and accepts an optional asynchronous
+`fallback(lang, text)` for missing or incomplete readings. A `ReadingGuide`
+contains `annotatedText` and optional `preparedSpelling`. Only a matching
+language and visible text are used. The renderer handles spelling conversion.
+Use `lang` on the button for an HTML language tag that differs from the Lingop
+code. Use `label` for an accessible action prefix. Visual children and `before`
+must be non-interactive.
+
+The session exposes `active` (the reading ID), `stop()`, and `unavailable`
+for a temporary failure notice. Each button sets `data-playing`. Labels follow
+the surrounding spelling or local reading-guide preference. With `ON_HINT`,
+hover, keyboard focus and playback reveal the reading. Explicit `showSpelling`
+overrides visibility. Bilingual titles always retain their main text.
+
+For passive labels, use `<AnnotatedTextView inlineLayout="label" ... />` or
+`inlineLayout="single-line"` to keep the base on one line. Both layouts inherit
+the surrounding font size and allow guides to wrap independently. Set
+`--lingop-guide-size` (default `12px`), `--lingop-guide-color` for speech buttons,
+or use `astyle.mainTextCSS` and `astyle.spellingCSS` to style the two rows.
+The existing `inline` boolean keeps its sentence layout. `spokenText` on
+`AnnotatedTextView` overrides the text for the play button, imperative handle
+and opt-in preload without changing the visible annotation or exports.
 
 ## Bilingual annotated text in Next.js
 
