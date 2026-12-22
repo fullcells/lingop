@@ -18,6 +18,15 @@ export type SettingsProviderProps = Omit<SettingsVoicesNAnnotationsUIProps, "ini
 
 const OpenSettings = createContext<((pageId: string | null) => void) | null>(null);
 
+const SettingsOpen = createContext(false);
+
+/** Let a feature dialog yield focus and dismissal to the surrounding app settings. */
+export function useOptionalSettingsDialog() {
+  const open = useContext(SettingsOpen);
+  const show = useContext(OpenSettings);
+  return show ? { open, show } : null;
+}
+
 /** A stable event handler for the overview or a registered feature page. */
 export function useOpenSettings(pageId: string | null = null): () => void {
   const open = useContext(OpenSettings);
@@ -39,7 +48,7 @@ export function SettingsProvider({ children, renderDialog, ...settings }: Settin
   const open = pageId !== undefined;
   return (
     <OpenSettings.Provider value={setPageId}>
-      {children}
+      <SettingsOpen.Provider value={open}>{children}</SettingsOpen.Provider>
       {renderDialog({
         open,
         onOpenChange,

@@ -2,16 +2,13 @@
 
 import { forwardRef, useEffect, useId, useState, type ReactNode } from "react";
 import type { AnnotatedText } from "../../core/annotation/types.js";
-import { doesLangMainScriptHaveReadingGuide, type AnnotatedSpelling } from "../../core/language/index.js";
+import { doesLangMainScriptHaveReadingGuide, type ReadingGuide } from "../../core/language/index.js";
 import type { TripleDisplayState } from "../types.js";
 import { AnnotatedTextView, type AnnotatedTextStyle } from "./annotated-text.js";
 import { speechWordSpans, type SpeechPlayback } from "./annotated-text-speech.js";
 import { useOptionalUserLingoPrefsData } from "./user-lingo-prefs.js";
 
-export type ReadingGuide = {
-  annotatedText: AnnotatedText;
-  preparedSpelling?: AnnotatedSpelling;
-};
+export type { ReadingGuide } from "../../core/language/annotation-spelling.js";
 
 export type SpeakableTextProps = {
   playback: SpeechPlayback;

@@ -1,0 +1,680 @@
+@import "./annotated-text.css";
+
+:where(.lingop-calendar-nav, .lingop-calendar-overlay, .lingop-calendar-settings, .lingop-calendar-controls),
+:where(.lingop-calendar-nav, .lingop-calendar-overlay, .lingop-calendar-settings, .lingop-calendar-controls) * {
+  box-sizing: border-box;
+}
+
+:where(.lingop-calendar-nav, .lingop-calendar-scene, .lingop-calendar-settings) button {
+  border: none;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  margin: 0;
+  padding: 0;
+  cursor: pointer;
+}
+
+:where(.lingop-calendar-overlay, .lingop-calendar-settings) {
+  line-height: 1.5;
+  font-size: 16px;
+}
+
+.lingop-calendar-overlay {
+  z-index: var(--lingop-calendar-z-index, 1300);
+  display: flex;
+  padding: 12px;
+  background: rgb(9 22 45 / 40%);
+}
+
+.lingop-calendar-scene {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  flex: none;
+  width: 100%;
+  margin: auto;
+}
+
+.lingop-calendar-title {
+  margin: 0;
+  font-weight: 600;
+}
+
+.lingop-calendar-settings {
+  background: white;
+  z-index: calc(var(--lingop-calendar-z-index, 1300) + 1);
+}
+
+.lingop-calendar-settings-title,
+.lingop-calendar-notice,
+.lingop-calendar-controls input {
+  margin: 0;
+}
+
+.lingop-calendar-controls fieldset,
+.lingop-calendar-controls legend {
+  border: 0;
+  padding: 0;
+}
+
+.lingop-calendar-sr-only {
+  position: absolute;
+  clip-path: inset(50%);
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.lingop-calendar-nav {
+  display: flex;
+  position: relative;
+  justify-self: start;
+  align-items: center;
+  min-height: 48px;
+  color: #193e78;
+  font-size: 14px;
+  font-weight: 550;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.lingop-calendar-nav button {
+  display: grid;
+  place-items: center;
+  padding: 0 8px;
+  min-height: 40px;
+  border-radius: 9px;
+  cursor: pointer;
+}
+@media (hover: hover) {
+  .lingop-calendar-nav button:hover {
+    background: #dbeafe;
+  }
+}
+.lingop-calendar-nav button:focus-visible {
+  outline: 2px solid #0053d0;
+}
+.lingop-calendar-nav button[data-playing=true] {
+  background: #0053d0;
+  color: white;
+}
+.lingop-calendar-nav > button:first-child {
+  width: 34px;
+  padding: 0;
+  color: #0053d0;
+  font-size: 21px;
+}
+.lingop-calendar-nav .lingop-calendar-nav-date {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  min-height: 48px;
+  padding-right: 4px;
+}
+.lingop-calendar-nav .lingop-calendar-nav-date button {
+  min-width: 24px;
+  min-height: 24px;
+  padding-inline: 3px;
+}
+.lingop-calendar-nav .lingop-calendar-nav-date .lingop-calendar-weekday:not([data-playing=true]) {
+  color: #385a89;
+  font-weight: 500;
+}
+.lingop-calendar-nav .lingop-calendar-time {
+  position: relative;
+  font-weight: 700;
+  font-size: 1.1em;
+  padding-left: 8px;
+}
+.lingop-calendar-nav .lingop-calendar-time::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  height: 1.4em;
+  width: 1px;
+  background: #b6cdef;
+}
+.lingop-calendar-nav .lingop-calendar-notice {
+  position: absolute;
+  z-index: 1;
+  top: 100%;
+  left: 0;
+  width: min(265px, 70vw);
+  white-space: normal;
+  box-shadow: 0 4px 20px rgba(15, 46, 97, 0.2);
+  pointer-events: none;
+}
+
+@media (max-width: 767px) {
+  .lingop-calendar-nav {
+    justify-self: center;
+  }
+}
+@media (max-width: 619px) {
+  .lingop-calendar-nav {
+    font-size: 13px;
+  }
+  .lingop-calendar-nav button {
+    padding: 0 4px;
+  }
+  .lingop-calendar-nav > button:first-child {
+    width: 30px;
+  }
+  .lingop-calendar-nav .lingop-calendar-nav-date {
+    padding-right: 3px;
+  }
+  .lingop-calendar-nav .lingop-calendar-time {
+    padding-left: 6px;
+  }
+  .lingop-calendar-nav .lingop-calendar-notice {
+    left: 50%;
+    transform: translateX(-50%);
+  }
+}
+@media (max-width: 379px), (min-width: 30rem) and (max-width: 539px) {
+  .lingop-calendar-nav {
+    font-size: 12px;
+  }
+  .lingop-calendar-nav button {
+    padding: 0 2px;
+  }
+  .lingop-calendar-nav .lingop-calendar-nav-date {
+    display: grid;
+    line-height: 1.2;
+  }
+  .lingop-calendar-nav .lingop-calendar-nav-date button:first-child:not(:only-child) {
+    align-items: end;
+  }
+  .lingop-calendar-nav .lingop-calendar-nav-date button + button {
+    align-items: start;
+  }
+  .lingop-calendar-nav .lingop-calendar-time {
+    font-size: 1.05em;
+  }
+}
+.lingop-calendar-scene {
+  --ridge: #aecff2;
+  --peaks: #f7fcff;
+  --hills: #6bafcc;
+  --forest: #246888;
+  --accent: #0c56bf;
+  --lingop-guide-color: var(--accent);
+  --wash: #fff9;
+  --horizon: min(110px, 13dvh, 22vw);
+  isolation: isolate;
+  max-width: 740px;
+  min-height: min(684px, 84dvh);
+  border-radius: 24px;
+  box-shadow: 0 20px 80px rgba(10, 33, 73, 0.3490196078);
+}
+.lingop-calendar-scene:not(:has(.lingop-calendar-face)) {
+  min-height: min(500px, 76dvh);
+}
+.lingop-calendar-scene {
+  color: #12325f;
+  background: linear-gradient(#b3dcff, #edf8ff 61%, #ffefcc 90%);
+}
+.lingop-calendar-scene[data-night=true] {
+  --ridge: #43578c;
+  --peaks: #93aad5;
+  --hills: #253c68;
+  --forest: #0e2142;
+  --accent: #d6ecff;
+  --wash: #12315c80;
+  color: #f4f8ff;
+  background: linear-gradient(#0a1d48, #254783 58%, #625999 84%, #ffd295);
+}
+.lingop-calendar-scene[data-night=true]::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  background: radial-gradient(circle, rgba(255, 255, 255, 0.4666666667) 1px, transparent 1.5px) 0 0/139px 173px, radial-gradient(circle, rgba(255, 255, 255, 0.6666666667) 1px, transparent 1.5px) 31px 46px/183px 203px;
+  mask-image: linear-gradient(100deg, black, transparent 40% 60%, black);
+}
+.lingop-calendar-scene button {
+  cursor: pointer;
+}
+.lingop-calendar-scene button:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 3px;
+}
+
+.lingop-calendar-landscape {
+  position: absolute;
+  z-index: -1;
+  inset: auto 0 0;
+  height: var(--horizon);
+  border-radius: inherit;
+  overflow: hidden;
+  pointer-events: none;
+}
+.lingop-calendar-landscape svg {
+  width: 100%;
+  height: 100%;
+}
+.lingop-calendar-landscape .lingop-calendar-camp {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  width: min(42%, var(--horizon) * 1.85);
+  height: auto;
+}
+
+.lingop-calendar-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: clamp(12px, 2vw, 20px);
+}
+
+.lingop-calendar-title {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  row-gap: 2px;
+  margin-right: auto;
+  padding-left: 4px;
+  font-size: clamp(16px, 2vw, 20px);
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+.lingop-calendar-title button {
+  align-self: flex-start;
+  max-width: 100%;
+  text-align: start;
+  border-radius: 8px;
+}
+.lingop-calendar-title .lingop-calendar-translation {
+  font-size: max(15px, 0.82em);
+  font-weight: 500;
+}
+.lingop-calendar-title .lingop-calendar-reading {
+  display: grid;
+  align-items: center;
+  min-height: 32px;
+  margin-inline: -4px;
+  padding: 2px 4px;
+  border-radius: 8px;
+  --lingop-guide-size: clamp(12px, 1.35vw, 13px);
+}
+
+.lingop-calendar-icon {
+  position: static;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  font-size: 22px;
+  background: var(--wash);
+}
+.lingop-calendar-icon:hover,
+.lingop-calendar-icon[aria-expanded=true] {
+  background: white;
+  color: #0053d0;
+}
+
+.lingop-calendar-presentation,
+.lingop-calendar-presentation .lingop-calendar-time {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+}
+
+.lingop-calendar-presentation {
+  flex: 1;
+  padding: 6px 4% var(--horizon);
+  text-align: center;
+}
+.lingop-calendar-presentation button {
+  max-width: 100%;
+  border-radius: 14px;
+  text-wrap: balance;
+  line-height: 1.3;
+}
+.lingop-calendar-presentation .lingop-calendar-reading {
+  --lingop-guide-size: clamp(12px, min(3.4vw, 2dvh), 17px);
+  display: block;
+  max-width: 100%;
+  border-radius: 14px;
+  padding: 4px 10px;
+  overflow-wrap: anywhere;
+}
+
+.lingop-calendar-title button:hover .lingop-calendar-reading,
+.lingop-calendar-presentation button:hover .lingop-calendar-reading {
+  background: var(--wash);
+}
+.lingop-calendar-title button[data-playing=true] .lingop-calendar-reading,
+.lingop-calendar-presentation button[data-playing=true] .lingop-calendar-reading {
+  background: #0053d0;
+  color: white;
+  --lingop-guide-color: white;
+}
+
+.lingop-calendar-presentation .lingop-calendar-time .lingop-calendar-reading {
+  --lingop-guide-size: clamp(14px, min(4vw, 2.6dvh), 22px);
+}
+.lingop-calendar-presentation .lingop-calendar-time {
+  margin-bottom: 6px;
+  font-size: clamp(42px, min(16vw, 11dvh), 96px);
+  line-height: 1.1;
+  letter-spacing: -0.045em;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.lingop-calendar-presentation .lingop-calendar-time:not(:has(.lingop-calendar-face)) {
+  font-size: min(17vw, 15dvh, 120px);
+}
+.lingop-calendar-presentation .lingop-calendar-date {
+  font-size: clamp(18px, min(5.9vw, 4.25dvh), 36px);
+  font-weight: 550;
+}
+.lingop-calendar-presentation .lingop-calendar-weekday {
+  color: var(--accent);
+  font-size: clamp(18px, min(5vw, 3.4dvh), 28px);
+  font-weight: 600;
+}
+.lingop-calendar-presentation .lingop-calendar-date,
+.lingop-calendar-presentation .lingop-calendar-weekday {
+  display: grid;
+  place-items: center;
+  min-height: 40px;
+}
+.lingop-calendar-presentation .lingop-calendar-date .lingop-calendar-reading,
+.lingop-calendar-presentation .lingop-calendar-weekday .lingop-calendar-reading {
+  padding-block: 1px;
+}
+.lingop-calendar-presentation .lingop-calendar-date,
+.lingop-calendar-presentation .lingop-calendar-weekday {
+  /* Bring the lines together without shrinking either tap target. */
+}
+.lingop-calendar-presentation .lingop-calendar-date:has(+ button),
+.lingop-calendar-presentation .lingop-calendar-weekday:has(+ button) {
+  align-items: end;
+}
+.lingop-calendar-presentation .lingop-calendar-date + button,
+.lingop-calendar-presentation .lingop-calendar-weekday + button {
+  align-items: start;
+}
+
+.lingop-calendar-face {
+  width: min(56vw, 33dvh, 276px);
+  height: auto;
+  margin-bottom: min(2dvh, 16px);
+  filter: drop-shadow(0 5px 0 rgba(16, 44, 93, 0.2705882353)) drop-shadow(0 15px 24px rgba(0, 41, 103, 0.1254901961));
+}
+.lingop-calendar-face text {
+  font-size: 18px;
+  font-weight: 650;
+  letter-spacing: normal;
+}
+
+.lingop-calendar-presentation[data-words=false] .lingop-calendar-time .lingop-calendar-reading {
+  /* All main text shares the same row, even when the day period is smaller. */
+}
+.lingop-calendar-presentation[data-words=false] .lingop-calendar-time .lingop-calendar-reading .phonic,
+.lingop-calendar-presentation[data-words=false] .lingop-calendar-time .lingop-calendar-reading .token-spelling-and-main {
+  grid-template-rows: auto 1em;
+}
+.lingop-calendar-presentation[data-words=false] .lingop-calendar-time .lingop-calendar-reading small,
+.lingop-calendar-presentation[data-words=false] .lingop-calendar-time .lingop-calendar-reading[data-period=start] .token-group:first-child .token:first-child .main-text,
+.lingop-calendar-presentation[data-words=false] .lingop-calendar-time .lingop-calendar-reading[data-period=end] .token-group:last-child .token:last-child .main-text {
+  font-size: var(--period-size, 0.45em) !important;
+  letter-spacing: normal;
+  vertical-align: middle;
+}
+.lingop-calendar-presentation[data-words=false] .lingop-calendar-time .lingop-calendar-reading:is(:lang(fil), :lang(ha), :lang(th), :lang(id), :lang(ms), :lang(gu), :lang(mr), :lang(ta), :lang(kk)) {
+  --lingop-guide-size: clamp(12px, min(3.4vw, 2.4dvh), 20px);
+}
+.lingop-calendar-presentation[data-words=false] .lingop-calendar-time .lingop-calendar-reading:is(:lang(fil), :lang(ha), :lang(th), :lang(id), :lang(ms), :lang(gu), :lang(mr), :lang(ta), :lang(kk)) .phonic-spelling {
+  overflow-wrap: normal;
+}
+.lingop-calendar-presentation[data-words=false] .lingop-calendar-time .lingop-calendar-reading:is(:lang(ja), :lang(zh), :lang(yue), :lang(hak), :lang(wuu), :lang(nan)) {
+  --lingop-guide-size: clamp(12px, min(3.5vw, 2.1dvh), 18px);
+  --period-size: .62em;
+}
+.lingop-calendar-presentation[data-words=false] .lingop-calendar-time .lingop-calendar-reading:is(:lang(ja), :lang(zh), :lang(yue), :lang(hak), :lang(wuu), :lang(nan))[data-period=start] .token-group:first-child,
+.lingop-calendar-presentation[data-words=false] .lingop-calendar-time .lingop-calendar-reading:is(:lang(ja), :lang(zh), :lang(yue), :lang(hak), :lang(wuu), :lang(nan)) small {
+  margin-inline-end: 0.24em;
+}
+.lingop-calendar-presentation[data-words=false] .lingop-calendar-time .lingop-calendar-reading:is(:lang(ja), :lang(zh), :lang(yue), :lang(hak), :lang(wuu), :lang(nan)) {
+  /* Let long hour and minute readings use the space above the separator. */
+}
+.lingop-calendar-presentation[data-words=false] .lingop-calendar-time .lingop-calendar-reading:is(:lang(ja), :lang(zh), :lang(yue), :lang(hak), :lang(wuu), :lang(nan)) .token-phonics .phonic-spelling {
+  width: max-content !important;
+  margin-inline: -0.65em !important;
+  justify-self: center;
+  white-space: nowrap !important;
+}
+.lingop-calendar-presentation[data-words=false] .lingop-calendar-time .lingop-calendar-reading:is(:lang(ja), :lang(zh), :lang(yue), :lang(hak), :lang(wuu), :lang(nan)) {
+  /* Lingop groups the separator with the hour. A silent 00 can follow it. */
+}
+.lingop-calendar-presentation[data-words=false] .lingop-calendar-time .lingop-calendar-reading:is(:lang(ja), :lang(zh), :lang(yue), :lang(hak), :lang(wuu), :lang(nan)) .token:nth-child(2) .token-spelling-and-main {
+  padding-inline: 0.1em;
+  transform: translateY(-0.09em);
+}
+.lingop-calendar-presentation[data-words=false] .lingop-calendar-date .lingop-calendar-reading:is(:lang(zh), :lang(yue), :lang(hak), :lang(wuu), :lang(nan)) {
+  --lingop-guide-size: clamp(11px, min(3.1vw, 2dvh), 16px);
+  font-variant-numeric: tabular-nums;
+}
+.lingop-calendar-presentation[data-words=false] .lingop-calendar-date .lingop-calendar-reading:is(:lang(zh), :lang(yue), :lang(hak), :lang(wuu), :lang(nan)) .annotated-text-view {
+  column-gap: 0.4em;
+}
+.lingop-calendar-presentation[data-words=false] .lingop-calendar-date .lingop-calendar-reading:is(:lang(zh), :lang(yue), :lang(hak), :lang(wuu), :lang(nan)) .token-phonics {
+  column-gap: 2px !important;
+}
+.lingop-calendar-presentation[data-words=false] .lingop-calendar-date .lingop-calendar-reading:is(:lang(zh), :lang(yue), :lang(hak), :lang(wuu), :lang(nan)) {
+  /* A four-digit year has one reading per digit followed by 年. Share the */
+  /* available width equally so longer syllables don't move individual digits. */
+}
+.lingop-calendar-presentation[data-words=false] .lingop-calendar-date .lingop-calendar-reading:is(:lang(zh), :lang(yue), :lang(hak), :lang(wuu), :lang(nan)) .token-phonics:has(.phonic:nth-child(5)) .phonic:not(:last-child) {
+  flex: 1 1 0;
+  grid-template-columns: minmax(0, 1fr);
+}
+.lingop-calendar-presentation[data-words=false] .lingop-calendar-date .lingop-calendar-reading:is(:lang(zh), :lang(yue), :lang(hak), :lang(wuu), :lang(nan)) .token-phonics:has(.phonic:nth-child(5)) .phonic:not(:last-child) .phonic-spelling {
+  width: max-content !important;
+  justify-self: center;
+  white-space: nowrap !important;
+}
+
+.lingop-calendar-presentation[data-words=true] .lingop-calendar-face {
+  width: min(50vw, 28dvh, 240px);
+}
+.lingop-calendar-presentation[data-words=true] .lingop-calendar-time {
+  letter-spacing: normal;
+  line-height: 1.35;
+  font-size: clamp(20px, min(6.4vw, 5.3dvh), 46px);
+}
+.lingop-calendar-presentation[data-words=true] .lingop-calendar-date {
+  font-size: clamp(16px, min(4.7vw, 3.5dvh), 30px);
+}
+.lingop-calendar-presentation[data-words=true] :is(.lingop-calendar-time, .lingop-calendar-date) .lingop-calendar-reading:is(:lang(ja), :lang(zh), :lang(yue), :lang(hak), :lang(wuu), :lang(nan)) {
+  word-break: keep-all;
+  font-size: 1.2em;
+}
+.lingop-calendar-presentation[data-words=true] .lingop-calendar-reading:lang(ko) {
+  word-break: keep-all;
+}
+.lingop-calendar-presentation[data-words=true] .lingop-calendar-time:not(:has(.lingop-calendar-face)) {
+  font-size: min(7.5vw, 7dvh, 56px);
+}
+
+.lingop-calendar-presentation[data-guides=true] .lingop-calendar-face {
+  width: min(50vw, 26dvh, 222px);
+}
+.lingop-calendar-presentation[data-guides=true] .lingop-calendar-date,
+.lingop-calendar-presentation[data-guides=true] .lingop-calendar-weekday {
+  min-width: 0;
+}
+.lingop-calendar-presentation[data-guides=true] .lingop-calendar-date .lingop-calendar-reading,
+.lingop-calendar-presentation[data-guides=true] .lingop-calendar-weekday .lingop-calendar-reading {
+  padding-block: 4px;
+}
+.lingop-calendar-presentation[data-guides=true] .lingop-calendar-weekday {
+  color: inherit;
+}
+
+.lingop-calendar-notice {
+  padding: 8px 16px;
+  color: #193e78;
+  background: white;
+  border-radius: 12px;
+}
+
+.lingop-calendar-settings {
+  width: min(330px, 100vw - 24px);
+  padding: 20px;
+  color: #173258;
+  border-radius: 16px;
+  max-height: calc(100dvh - 100px);
+  overflow: auto;
+  box-shadow: 0 12px 42px rgba(15, 46, 97, 0.2);
+}
+.lingop-calendar-settings .lingop-calendar-settings-title {
+  font-size: 17px;
+  font-weight: 700;
+}
+.lingop-calendar-settings .lingop-calendar-voice-settings {
+  position: static;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  width: 100%;
+  margin-top: 6px;
+  padding-top: 14px;
+  border-top: 1px solid #dbeafe;
+  color: #0053d0;
+  font-weight: 600;
+}
+.lingop-calendar-settings .lingop-calendar-voice-settings:hover {
+  text-decoration: underline;
+}
+
+.lingop-calendar-controls fieldset {
+  margin: 16px 0 8px;
+  min-width: 0;
+}
+.lingop-calendar-controls legend {
+  font-weight: 550;
+  margin-bottom: 6px;
+}
+.lingop-calendar-controls label {
+  cursor: pointer;
+}
+
+.lingop-calendar-options {
+  display: flex;
+  border-radius: 10px;
+  padding: 4px;
+  background: #eff6ff;
+  font-size: 13px;
+}
+.lingop-calendar-options label {
+  flex: 1 1 auto;
+  padding: 7px 4px;
+  text-align: center;
+  border-radius: 7px;
+}
+.lingop-calendar-options label:has(:checked) {
+  background: #0053d0;
+  color: white;
+}
+.lingop-calendar-options label:has(:focus-visible) {
+  outline: 2px solid #193e78;
+  outline-offset: 1px;
+}
+
+.lingop-calendar-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 44px;
+}
+.lingop-calendar-toggle input {
+  flex-shrink: 0;
+  cursor: pointer;
+  appearance: none;
+  border-radius: 12px;
+  background: #91a5be;
+  padding: 3px;
+  width: 40px;
+}
+.lingop-calendar-toggle input::before {
+  content: "";
+  display: block;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: white;
+}
+.lingop-calendar-toggle input:checked {
+  background: #0053d0;
+}
+.lingop-calendar-toggle input:checked::before {
+  transform: translateX(16px);
+}
+
+@media (max-height: 630px) and (orientation: portrait) {
+  .lingop-calendar-scene:has([data-guides=true]) {
+    --horizon: 9.5dvh;
+  }
+  .lingop-calendar-presentation[data-guides=true] .lingop-calendar-face {
+    width: min(44vw, 21dvh);
+    margin-bottom: 7px;
+  }
+}
+@media (max-height: 520px) and (orientation: landscape) {
+  .lingop-calendar-scene {
+    --horizon: 10dvh;
+  }
+  .lingop-calendar-toolbar {
+    padding: 6px 12px;
+  }
+  .lingop-calendar-presentation {
+    position: relative;
+  }
+  .lingop-calendar-presentation:has(.lingop-calendar-face) {
+    padding-left: 34%;
+  }
+  .lingop-calendar-presentation .lingop-calendar-face {
+    position: absolute;
+    left: 3%;
+    top: 45%;
+    transform: translateY(-50%);
+  }
+  .lingop-calendar-presentation .lingop-calendar-date,
+.lingop-calendar-presentation .lingop-calendar-weekday {
+    font-size: max(14px, 4.8dvh);
+    min-height: 30px;
+  }
+  .lingop-calendar-presentation .lingop-calendar-time {
+    font-size: 12dvh;
+  }
+  .lingop-calendar-presentation .lingop-calendar-face,
+.lingop-calendar-presentation[data-words=true] .lingop-calendar-face,
+.lingop-calendar-presentation[data-guides=true] .lingop-calendar-face {
+    width: min(29%, 46dvh);
+  }
+  .lingop-calendar-presentation[data-guides=true] .lingop-calendar-reading {
+    --lingop-guide-size: 12px;
+  }
+  .lingop-calendar-presentation[data-guides=true] .lingop-calendar-time {
+    margin-bottom: 0;
+  }
+  .lingop-calendar-presentation[data-guides=true] .lingop-calendar-reading {
+    padding-block: 1px;
+  }
+  .lingop-calendar-presentation[data-words=true] .lingop-calendar-time {
+    font-size: 5.6dvh;
+  }
+  .lingop-calendar-presentation[data-words=true] .lingop-calendar-date {
+    font-size: max(14px, 4dvh);
+  }
+}

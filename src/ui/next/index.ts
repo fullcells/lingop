@@ -4,6 +4,7 @@ export * from "./cookies.js";
 export * from "./annotated-text.js";
 export { useSpeechPlayback, type SpeechPlayback, type SpeechPlaybackOptions } from "./annotated-text-speech.js";
 export * from "./speakable-text.js";
+export * from "./calendar/index.js";
 export * from "./camp-lingo-auth-form.js";
 export * from "./camp-lingo-pricing.js";
 export {

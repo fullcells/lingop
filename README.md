@@ -527,6 +527,63 @@ extra controls beneath it. Omit `section` when creating the link yourself with
 `overviewContent={pageLink => ...}`. Back returns to the overview. A missing
 page also opens the overview.
 
+## Focus calendar in Next.js
+
+Import `lingop/ui/next/calendar.css` and render `<FocusCalendar guiLang="en" focusLang="ja" />`
+from `lingop/ui/next/calendar` inside `OATDataProvider` and `UserLingoPrefsDataProvider`.
+Pass the same language codes to the providers. With no focus language, the clock
+uses the GUI language. Tapping the calendar icon opens the presentation. The
+time, date, weekday and translated title each speak independently.
+
+For a shared settings page, call `useFocusCalendar` once in the component that
+registers your app's settings. Use the providers and app dialog described above.
+
+```tsx
+"use client";
+
+import { SettingsProvider, type SettingsProviderProps } from "lingop/ui/next";
+import { useFocusCalendar, type FocusCalendarProps } from "lingop/ui/next/calendar";
+import "lingop/ui/next/settings-voices-n-annotations.css";
+import "lingop/ui/next/calendar.css";
+
+function Header({ renderDialog, guiLang, focusLang }: FocusCalendarProps & Pick<SettingsProviderProps, "renderDialog">) {
+  const { calendar, settingsPage } = useFocusCalendar({ guiLang, focusLang });
+  return (
+    <SettingsProvider guiLang={guiLang} focusLang={focusLang || guiLang}
+      customPages={{ calendar: settingsPage }} renderDialog={renderDialog}>
+      <header>{calendar}</header>
+    </SettingsProvider>
+  );
+}
+```
+
+The quick controls and the registered page share one set of preferences.
+The **Voice & pronunciation** shortcut appears when a `SettingsProvider`
+is present. Keep the host settings dialog above the clock and popover
+(default layers 1300 and 1301, adjustable with `--lingop-calendar-z-index` on
+the document root). The optional `storageKey` defaults to `lingop.calendar`.
+The `speech` option accepts `SpeechPlaybackOptions` and honors the app's voice
+access policy. A standalone clock can use browser speech without a backend.
+
+The clock uses local time after hydration. The dialog loads on demand, and
+minute changes reuse the current day's readings. For custom renderers,
+`lingop/calendar` provides `createCalendarFormatter`, `calendarDefaults`,
+`getCalendarGuides`, `getCalendarTitleGuide` and `calendarCapabilities`.
+`calendarWordLanguages` lists languages with spoken forms and pronunciation
+guides. Other languages retain the numeric display and speech controls.
+`calendarTranslations` contains reviewed calendar labels. OAT preflight
+discovers the shared labels and the annotated title automatically.
+
+The vocabulary in `src/calendar/pronunciations.ts` loads on demand. English
+entries use Lingop ARPAbet. Filipino, Galician and Hausa use broad phonetic
+transcriptions. Other entries started with eSpeak NG word transcriptions
+from `@echogarden/espeak-ng-emscripten` 0.3.5 with separators and stress
+markers removed and some language-specific corrections. These readings
+approximate connected speech and dialects. Thai terms in
+`src/calendar/words/thaiGuide.ts` use Lingoprocessor's Thai reading guide.
+Supply readings for new terms and run `npx vitest run src/calendar` to check
+vocabulary and alignment in digital and written forms.
+
 ## Camp Lingo Auth Form in Next.js
 
 `CampLingoAuthForm` is the shared Camp Lingo browser login/signup UI. It owns the common Camp Lingo branding and labels, email/password flows, Google Identity Services integration, and forgot-password destination. It uses basic DOM elements and stable class names so consumers can override its appearance without taking on a UI-framework dependency.
