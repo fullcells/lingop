@@ -54,6 +54,16 @@ function screenKey(screen: SettingsScreen) {
 
 type PageLinkProps = { id: string; onClick: () => void };
 
+export type SettingsPage = {
+  title: string;
+  render: (goBack: () => void) => React.ReactNode;
+  /** Opt into a built-in overview section with a navigation row. */
+  section?: string;
+  icon?: string;
+  /** Additional controls below the generated link. */
+  overview?: React.ReactNode;
+};
+
 export type SettingsVoicesNAnnotationsUIProps = {
   guiLang: string;
   focusLang?: string | null;
@@ -61,7 +71,9 @@ export type SettingsVoicesNAnnotationsUIProps = {
   showNonCoreWordOptions?: boolean;
   /** Appears before Audio on the overview. Spread pageLink(id) onto a custom page's trigger. */
   overviewContent?: React.ReactNode | ((pageLink: (id: string) => PageLinkProps) => React.ReactNode);
-  customPages?: Record<string, { title: string; render: (goBack: () => void) => React.ReactNode }>;
+  customPages?: Record<string, SettingsPage>;
+  /** Open a registered custom page on mount. Back always leads to the overview. */
+  initialPageId?: string | null;
   /** CSS color used by switches, segmented controls, and nested pickers. */
   accentColor?: string;
   className?: string;
@@ -134,6 +146,7 @@ export function SettingsVoicesNAnnotationsUI({
   showNonCoreWordOptions = true,
   overviewContent,
   customPages,
+  initialPageId,
   accentColor = "#2563eb",
   className,
 }: SettingsVoicesNAnnotationsUIProps) {
@@ -160,7 +173,10 @@ export function SettingsVoicesNAnnotationsUI({
     userPreferredSpellingSystems,
     spellingSystemsInfo,
   } = useUserLingoPrefsData();
-  const [screen, setScreen] = useState<SettingsScreen>({ type: "MAIN" });
+  const [screen, setScreen] = useState<SettingsScreen>(() =>
+    initialPageId && customPages && Object.hasOwn(customPages, initialPageId)
+      ? { type: "CUSTOM", id: initialPageId } : { type: "MAIN" },
+  );
   const instanceId = useId();
   const pageRef = useRef<HTMLDivElement>(null);
   const returnTo = useRef<{ triggerId: string; scroller: Element; scrollTop: number } | null>(null);
@@ -230,7 +246,8 @@ export function SettingsVoicesNAnnotationsUI({
     setScreen({ type: "MAIN" });
   }, [wordDetailPopover.closeL10nWordDetail]);
 
-  const customPage = screen.type === "CUSTOM" ? customPages?.[screen.id] : undefined;
+  const customPage = screen.type === "CUSTOM" && customPages && Object.hasOwn(customPages, screen.id)
+    ? customPages[screen.id] : undefined;
   useEffect(() => {
     const screenIsUnavailable =
       (screen.type === "CUSTOM" && !customPage) ||
@@ -359,6 +376,12 @@ export function SettingsVoicesNAnnotationsUI({
         {typeof overviewContent === "function"
           ? overviewContent((id) => pageLink({ type: "CUSTOM", id }))
           : overviewContent}
+        {Object.entries(customPages ?? {}).map(([id, page]) => page.section && (
+          <SettingsSection key={id} icon={page.icon ?? ""} title={page.section}>
+            <SettingsNavigationRow {...pageLink({ type: "CUSTOM", id })} label={page.title} />
+            {page.overview}
+          </SettingsSection>
+        ))}
         {/* AUDIO VOICE */}
         <SettingsSection icon="🔊" title={OAT("Audio")}>
           {voiceLangs.map((lang) => {
@@ -699,12 +722,14 @@ export function SettingsSection({
   return (
     <section className="lingop-settings-section">
       <h2>
-        <span
-          aria-hidden="true"
-          className={isEmojiIcon ? "lingop-settings-emoji-bw" : undefined}
-        >
-          {icon}
-        </span>
+        {icon && (
+          <span
+            aria-hidden="true"
+            className={isEmojiIcon ? "lingop-settings-emoji-bw" : undefined}
+          >
+            {icon}
+          </span>
+        )}
         <span>{title}</span>
       </h2>
       <div

@@ -2,6 +2,8 @@ export * from "../types.js";
 export * from "./anchored-popover.js";
 export * from "./cookies.js";
 export * from "./annotated-text.js";
+export { useSpeechPlayback, type SpeechPlayback, type SpeechPlaybackOptions } from "./annotated-text-speech.js";
+export * from "./speakable-text.js";
 export * from "./camp-lingo-auth-form.js";
 export * from "./camp-lingo-pricing.js";
 export {
@@ -18,6 +20,7 @@ export * from "./language-picker-gui-and-focus.js";
 export * from "./speech-synth-tts.js";
 export * from "./speech-synth-lang-voice-picker.js";
 export * from "./settings-voices-n-annotations.js";
+export * from "./settings-provider.js";
 export * from "./spelling-system-picker.js";
 export * from "./stroke-order-view.js";
 export * from "./supabase-auth.js";

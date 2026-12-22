@@ -111,8 +111,9 @@ export type TextTransformType =
 export type FontStyleType = "normal" | "italic" | "oblique" | string;
 
 export type AnnotatedTextStyle = {
-  // Note Future: CSSProperties (e.g. mainTextCSS: CSSProperties) could be
-  // added and applied directly to the corresponding render component.
+  /** Final styles for the base and guide spans, including responsive font sizes. */
+  mainTextCSS?: CSSProperties;
+  spellingCSS?: CSSProperties;
   spellingSize?: number;
   mainTextSize?: number;
   glossTextSize?: number;
@@ -163,9 +164,9 @@ export const DEFAULT_ANNOTATED_TEXT_STYLE: AnnotatedTextStyle = {
 };
 
 type ResolvedAnnotatedTextStyle = Required<
-  Omit<AnnotatedTextStyle, "css">
-> & {
-  css?: CSSProperties;
+  Omit<AnnotatedTextStyle, "css" | "mainTextCSS" | "spellingCSS">
+> & Pick<AnnotatedTextStyle, "css" | "mainTextCSS" | "spellingCSS"> & {
+  layout: AnnotatedTextViewProps["inlineLayout"];
   inline: boolean;
 };
 
@@ -173,11 +174,13 @@ function resolveAnnotatedTextStyle(
   astyle: AnnotatedTextStyle,
   showMainText: boolean,
   inline: boolean,
+  layout: AnnotatedTextViewProps["inlineLayout"],
 ): ResolvedAnnotatedTextStyle {
   return {
     ...DEFAULT_ANNOTATED_TEXT_STYLE,
     ...astyle,
     inline,
+    layout,
     spellingColor: astyle.spellingColor ?? (!showMainText ? astyle.mainTextColor : undefined)
       ?? DEFAULT_ANNOTATED_TEXT_STYLE.spellingColor,
   } as ResolvedAnnotatedTextStyle;
@@ -186,6 +189,10 @@ function resolveAnnotatedTextStyle(
 export type AnnotatedTextViewProps = {
   /** Flow with surrounding text. Leave audio and word actions off inside a button or link. */
   inline?: boolean;
+  /** Responsive inline rows. Single-line keeps the base together while long readings can wrap. */
+  inlineLayout?: "label" | "single-line";
+  /** Optional spoken expansion for the built-in button, preload and imperative playback. */
+  spokenText?: string;
   /** A null annotation renders Lingop's loading-annotations indicator. */
   annotatedText: AnnotatedText | null;
   /** Explicit selection wins over preferences; null uses backend spelling. */
@@ -520,7 +527,11 @@ function TokenSpellingAndMainView({
       style={{
         display: "inline-flex",
         alignItems: "center",
-        ...(astyle.inline ? { flexWrap: "wrap", maxWidth: "100%", alignItems: "baseline" } : {}),
+        ...(astyle.inline ? {
+          flexWrap: astyle.layout === "single-line" ? "nowrap" : "wrap",
+          maxWidth: "100%",
+          alignItems: astyle.layout ? (astyle.spellingOnBottom ? "flex-start" : "flex-end") : "baseline",
+        } : {}),
         ...(!campPhonemes && astyle.tokenPhonicsColumnGap
           ? { columnGap: astyle.tokenPhonicsColumnGap }
           : {}),
@@ -588,7 +599,7 @@ function TokenPhoneticPartView({
         display: astyle.inline ? "inline-grid" : "inline-flex",
         flexDirection: astyle.spellingOnBottom ? "column-reverse" : "column",
         alignItems: "center",
-        minWidth: "max-content",
+        minWidth: astyle.layout ? 0 : "max-content",
       }}
     >
       <TokenSpellingTextSpan
@@ -644,12 +655,16 @@ function TokenSpellingTextSpan({
         boxSizing: "border-box",
         textAlign: "center",
         userSelect: "none",
-        whiteSpace: isLangWordSpaced(lang) === true ? "pre" : undefined,
-        fontSize: `${localSpellingSize}px`,
+        whiteSpace: astyle.layout ? "pre-wrap" : isLangWordSpaced(lang) === true ? "pre" : undefined,
+        fontSize: astyle.layout
+          ? (showMainText ? "var(--lingop-guide-size, 12px)" : "inherit")
+          : `${localSpellingSize}px`,
         color: astyle.spellingColor,
-        // One grid cell uses the main text for the baseline. Reserving space
-        // on the reading itself also collapses it when the hint row is hidden.
-        ...(astyle.inline && showMainText ? {
+        // Labels let each row grow independently. Sentence layout uses a
+        // single grid cell so hidden hints collapse onto the text baseline.
+        ...(astyle.layout && showMainText ? {
+          gridArea: astyle.spellingOnBottom ? "2 / 1" : "1 / 1",
+        } : astyle.inline && showMainText ? {
           gridArea: "1 / 1", order: 1,
           alignSelf: astyle.spellingOnBottom ? "end" : "start",
           [astyle.spellingOnBottom ? "marginTop" : "marginBottom"]: astyle.mainTextSize,
@@ -672,6 +687,7 @@ function TokenSpellingTextSpan({
         ...(spellingSystem?.startsWith("EN_CL_DIACRITICS")
           ? { fontFamily: "Noto Sans, sans-serif" }
           : {}),
+        ...astyle.spellingCSS,
         // A future RTL reading-guide mode could flip horizontally based on the
         // main script direction, as considered in OmniAccess.
       }}
@@ -698,16 +714,18 @@ function TokenMainTextSpan({
     <span
       className="main-text"
       style={{
-        lineHeight: "1em",
+        lineHeight: astyle.layout ? 1.18 : "1em",
         // Whitespace-only phonetic parts are flex items. Preserve their width
         // for word-spaced scripts, including phrases inside one word token.
-        whiteSpace: isLangWordSpaced(lang) === true ? "pre" : undefined,
+        whiteSpace: astyle.layout ? (astyle.layout === "single-line" ? "pre" : "pre-wrap")
+          : isLangWordSpaced(lang) === true ? "pre" : undefined,
         opacity: isWord ? 1 : 0.8,
         color: astyle.mainTextColor,
         ...(astyle.inline ? {
-          gridArea: "1 / 1", textAlign: "center", alignSelf: astyle.spellingOnBottom ? "start" : "end",
+          gridArea: astyle.layout && !astyle.spellingOnBottom ? "2 / 1" : "1 / 1",
+          textAlign: "center", alignSelf: astyle.spellingOnBottom ? "start" : "end",
         } : {}),
-        fontSize: `${astyle.mainTextSize}px`,
+        fontSize: astyle.layout ? "inherit" : `${astyle.mainTextSize}px`,
         ...(astyle.mainTextTextTransform
           ? { textTransform: astyle.mainTextTextTransform }
           : {}),
@@ -715,6 +733,7 @@ function TokenMainTextSpan({
           ? { fontWeight: astyle.mainTextFontWeight }
           : {}),
         ...(mainLangFont ? { fontFamily: mainLangFont } : {}),
+        ...astyle.mainTextCSS,
       }}
     >
       {/* Korean glossers can retain the internal affix-join marker. It is
@@ -1069,7 +1088,9 @@ type LoadedAnnotatedTextViewProps = Omit<
 > & { annotatedText: AnnotatedText };
 
 function LoadedAnnotatedTextViewComponent({
-  inline = false,
+  inline: inlineProp = false,
+  inlineLayout,
+  spokenText,
   annotatedText,
   spellingSystem: explicitSpellingSystem,
   preparedSpelling,
@@ -1115,7 +1136,8 @@ function LoadedAnnotatedTextViewComponent({
     showSpelling ?? userLingoPrefsData?.prefShowSpelling ?? "ALWAYS";
   const resolvedShowMainText =
     showMainText ?? userLingoPrefsData?.prefShowMainText ?? true;
-  const astyle = resolveAnnotatedTextStyle(astyleInput, resolvedShowMainText, inline);
+  const inline = inlineProp || !!inlineLayout;
+  const astyle = resolveAnnotatedTextStyle(astyleInput, resolvedShowMainText, inline, inlineLayout);
   const resolvedShowGlossText =
     showGlossText ?? userLingoPrefsData?.prefShowGlossText ?? "ALWAYS";
   const resolvedShowGlossEmoji =
@@ -1310,7 +1332,9 @@ function LoadedAnnotatedTextViewComponent({
 
   const { langIsSpeakable, isSpeaking, triggerSpeechSynthesis } = useAnnotatedTextSpeech({
     lang: linearizedAText.lang,
-    text: linearizedAText.lang_text,
+    text: spokenText ?? linearizedAText.lang_text,
+    annotation: linearizedAText,
+    showActionPlayAudio,
     apiVoiceAccessProfile,
     contentContext: contentContext_forAPISpeech,
     contentRef: contentRef_forAPISpeech,
@@ -1490,21 +1514,23 @@ function LoadedAnnotatedTextViewComponent({
       <Box
         ref={setExportElement}
         className="annotated-text-view"
+        data-inline-layout={inlineLayout}
+        data-guide-only={inlineLayout && !resolvedShowMainText || undefined}
         data-phoneme-guides={phonemeGuides ? (astyle.spellingOnBottom ? "below" : "above") : undefined}
         data-annotation-pending={(spellingPending ||
           (resolvedShouldFadeNonCoreWords && !tokensCoreWordOrUnknownStatus)) || undefined}
         lang={linearizedAText.lang}
         aria-label={resolvedShowMainText ? linearizedAText.lang_text : undefined}
         style={{
-          display: inline ? "inline" : "flex",
+          display: inline && !inlineLayout ? "inline" : "flex",
           flex: 1,
-          flexWrap: "wrap",
+          flexWrap: inlineLayout === "single-line" ? "nowrap" : "wrap",
           alignContent: "center",
           // Hinting can add gloss rows to only one token. Keep top alignment
           // as the row default so spelling and main-text content does not move
           // when a neighboring token expands downward; token groups stretch
           // their hit areas independently below.
-          alignItems: "flex-start",
+          alignItems: inlineLayout && !astyle.spellingOnBottom ? "flex-end" : "flex-start",
           rowGap: "0.25em",
           lineHeight: 1.2,
           ...astyle.css,
@@ -1535,8 +1561,8 @@ function LoadedAnnotatedTextViewComponent({
                 // target includes the corresponding blank rows, while its
                 // visible spelling and main-text content remains at the top.
                 ...(inline ? { maxWidth: "100%", verticalAlign: "baseline" } : {}),
-                alignSelf: "stretch",
-                alignItems: "stretch",
+                alignSelf: inlineLayout ? "auto" : "stretch",
+                alignItems: inlineLayout ? (astyle.spellingOnBottom ? "flex-start" : "flex-end") : "stretch",
               }}
             >
               {layoutItem.tokens.map(({ token, index }) => {
@@ -1621,7 +1647,7 @@ function LoadedAnnotatedTextViewComponent({
                         glossPlacementFlexDirections[astyle.glossPlacement],
                       alignItems: "center",
                       gap: DEFAULT_TOKEN_GLOSS_GAP,
-                      minWidth: inline ? 0 : "max-content",
+                      minWidth: inlineLayout === "single-line" ? "min-content" : inline ? 0 : "max-content",
                       paddingInline: tokenInlinePadding,
                       opacity,
                       transition: "all 0.1s ease-in-out",
@@ -1778,7 +1804,7 @@ function AnnotatedTextViewComponent(
   ref: ForwardedRef<AnnotatedTextViewHandle>,
 ): ReactNode {
   if (!annotatedText) {
-    const Box = props.inline ? "span" : "div";
+    const Box = props.inline || props.inlineLayout ? "span" : "div";
     return (
       <Box
         className="annotated-text-view-wrapper annotated-text-view-loading"

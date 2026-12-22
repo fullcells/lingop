@@ -285,3 +285,52 @@
   border-block-end: max(1px, var(--guide-unit)) solid currentColor;
   border-radius: 0 0 0.25em 0.25em;
 }
+
+/* Responsive labels use separate grid rows. A multi-line guide can grow
+ * without displacing the base text of a neighbouring token. */
+.annotated-text-view[data-inline-layout] :is(.phonic, .token-spelling-and-main) {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.annotated-text-view[data-inline-layout] :is(.main-text, .phonic-spelling) {
+  overflow-wrap: anywhere;
+}
+
+.annotated-text-view[data-inline-layout] .phonic-spelling {
+  letter-spacing: normal;
+  line-height: 1.25;
+  word-break: normal;
+}
+
+.annotated-text-view[data-inline-layout]:not([data-guide-only]) .phonic-spelling {
+  font-weight: 500;
+  padding-inline: .08em;
+}
+
+.annotated-text-view[data-inline-layout="single-line"] .main-text {
+  overflow-wrap: normal;
+}
+
+.annotated-text-view[data-inline-layout="single-line"] .phonic-spelling {
+  text-wrap: balance;
+}
+
+.lingop-speech-label {
+  position: absolute;
+  clip-path: inset(50%);
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+/* On Hint on a whole button is independent of per-word learning streaks.
+ * Reserve one line, without letting hidden guides widen the label. */
+button[data-lingop-hint]:not(:hover, :focus-visible, [data-playing="true"]) .phonic-spelling {
+  visibility: hidden;
+  max-width: 0;
+  height: 1.25em;
+  overflow: hidden;
+  padding: 0;
+}
