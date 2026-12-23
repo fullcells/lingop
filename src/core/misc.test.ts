@@ -50,6 +50,15 @@ describe("misc utilities", () => {
     expect(convertCantoJyutpingToYale("nei5 hou2")).toBe("néih hóu");
   });
 
+  it("writes Yale's low-tone h after a syllabic m or ng", () => {
+    const yale = (syllable: string) => [1, 2, 3, 4, 5, 6].map((tone) => convertCantoJyutpingToYale(syllable + tone));
+    expect(yale("m")).toEqual(["m̄", "ḿ", "m", "m̀h", "ḿh", "mh"]);
+    expect(yale("ng")).toEqual(["n̄g", "ńg", "ng", "ǹgh", "ńgh", "ngh"]);
+    expect(yale("hng")).toEqual(["hn̄g", "hńg", "hng", "hǹgh", "hńgh", "hngh"]);
+    // With a vowel, the h follows the vowels and comes before a final consonant.
+    expect(convertCantoJyutpingToYale("m4 goi1 ngau4 naam5 min6 jyut6 jyu5")).toBe("m̀h gōi ngàuh náahm mihn yuht yúh");
+  });
+
   it("strips parenthesized disambiguators from annotated tokens", () => {
     const token: AnnotatedToken = {
       text: "orange (color)",
