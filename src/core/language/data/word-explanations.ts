@@ -32,7 +32,7 @@ export const wordExplanationsByLang: WordExplanationsByLang = {
     "架": "“frame” / “shelf” / Classifier for vehicles",
     "下": "[adv] “down” / [prep] “under” / [adj] “next” – Chinese languages see time moving top-down due to it historical script, in addition to front-back. / If after a verb, means “(do) a bit / (do) briefly”",
     "上": " “up” / “on (something)” / “embark (vehicle)” / “attend (school or class)” / [adj] “previous” – Chinese languages see time moving top-down due to it historical script, in addition to front-back.",
-    "地下": "“on the ground or floor” / “ground floor” - Not to be confused with 'basement level' which is the Mandarin Mainland definition of 地下, whereas HK Cantonese speakers use '地庫' for basement",
+    "地下": "“on the ground or floor” / “ground floor” - Not to be confused with Mandarin's definition; \"basement\". \"Basement\" in HK Cantonese is \"地庫\".",
     "頂": "“top” / “to prop up” / Classifier for overhead things like hats and mosquito nets",
     "嚟㗎": "“it is so / is / exists / 🙂‍↕️” / If after a 'place' or 'where' (邊度), '嚟' means “from”",
     "嚟嘅": "“it is (a …)” – identifies or describes what something is (係乜嘢嚟嘅？ “what is it?”) / If after a 'place' or 'where' (邊度) or 由, '嚟' means “come from” / If a noun follows, it links a description to it: “(that) came / comes” (第一次嚟嘅遊客 “tourists who came for the first time”)",
