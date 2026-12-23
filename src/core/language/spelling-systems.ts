@@ -28,6 +28,23 @@ export enum SpellingSystem {
   EN_CL_DIACRITICS_WEST_MIDLANDS = "EN_CL_DIACRITICS_WEST_MIDLANDS",
 }
 
+/**
+ * The CSS font-family a spelling system needs, or undefined when the surrounding font will do. AnnotatedTextView uses it;
+ * so should anything else that prints Lingop's readings. annotated-text.css bundles the fonts named first.
+ */
+export function spellingFontFamily(spellingSystem: SpellingSystem | null | undefined): string | undefined {
+  if (!spellingSystem) return undefined;
+  // LS Jyutping sets the tone numbers as tone marks.
+  if (spellingSystem.startsWith("YUE_JYUTPING")) return "LS Jyutping";
+  // Yale marks m (唔 m̀h). Unicode has no single m̀, and fonts that cannot place a mark on m, such as DM Sans, set it over
+  // the h. Noto Sans places every mark Yale uses.
+  if (spellingSystem === SpellingSystem.YUE_YALE) return '"Lingop Noto Sans Hints", "Noto Sans", Arial, sans-serif';
+  // Dedicated IPA fonts can be finicky (e.g. Noto Sans italic); default fonts such as Arial render them reliably.
+  if (spellingSystem.includes("IPA")) return "Arial";
+  if (spellingSystem.startsWith("EN_CL_DIACRITICS")) return "Noto Sans, sans-serif";
+  return undefined;
+}
+
 export const SpellingSystemsByLang: Record<string, SpellingSystem[]> = {
   // The first spelling system for each language is its default.
   ja: [

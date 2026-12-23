@@ -358,18 +358,19 @@ export function convertCantoJyutpingToYale(jyutping: string): string {
     body = body.replace(/^c(?!h)/, "ch");
     body = body.replace(/^z/, "j");
 
+    // A syllable with no vowel (唔 m4, 五 ng5, 哼 hng6) marks its m or ng, and writes the low tones' h after it: m̀h, ńgh.
+    const syllabic = body.match(/^(h?)(m|ng)$/);
+    if (syllabic) {
+      const [, onset = "", nasal = ""] = syllabic;
+      return onset + (toneMarkers[nasal]?.[toneNum] ?? nasal) + (toneNum >= 3 ? "h" : "");
+    }
+
     body = body.replace(/eu(?=[^aeiou]|$)/, "eeu");
     body = body.replace(/aa$/, "a");
     body = body.replace(/oe/, "eu");
     body = body.replace(/eo/, "eu");
 
-    if (/[aeiou]/.test(body)) {
-      body = body.replace(/[aeiou]/, (vowel) => toneMarkers[vowel]?.[toneNum] ?? vowel);
-    } else if (/^ng/.test(body)) {
-      body = (toneMarkers.ng?.[toneNum] ?? "ng") + body.slice(2);
-    } else if (/^m/.test(body)) {
-      body = (toneMarkers.m?.[toneNum] ?? "m") + body.slice(1);
-    }
+    body = body.replace(/[aeiou]/, (vowel) => toneMarkers[vowel]?.[toneNum] ?? vowel);
 
     if (toneNum >= 3) {
       const withH = body.replace(/(ng|[mnptk])$/, "h$1");

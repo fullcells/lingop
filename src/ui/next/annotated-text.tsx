@@ -47,6 +47,7 @@ import {
   type AnnotatedSpelling,
   getWordExplanationsForWord,
   isLangWordSpaced,
+  spellingFontFamily,
   SpellingSystemsByLang,
   SpellingSystem,
   defaultEnglishPreferences,
@@ -640,6 +641,7 @@ function TokenSpellingTextSpan({
   const phonemeHint = showMainText && spellingSystem === SpellingSystem.EN_CL_PHONEMES;
   const spellingSize = phonemeHint ? astyle.mainTextSize * 0.75
     : showMainText ? astyle.spellingSize : astyle.mainTextSize;
+  const spellingFont = spellingFontFamily(spellingSystem);
   const empty = showMainText && typeof children === "string" && children.trim() === "";
   const localSpellingSize = ilike(lang, "yue")
     ? spellingSize + 2 // "LS Jyutping" tweak to be more visually equal in size.
@@ -678,15 +680,7 @@ function TokenSpellingTextSpan({
         ...(!phonemeHint && astyle.tokenPhonicSpellingLineHeight
           ? { lineHeight: astyle.tokenPhonicSpellingLineHeight }
           : {}),
-        ...(lang === "yue" && spellingSystem?.startsWith("YUE_JYUTPING")
-          ? { fontFamily: "LS Jyutping" }
-          : {}),
-        ...(spellingSystem?.includes("IPA")
-          ? { fontFamily: "Arial" }
-          : {}), // Dedicated IPA fonts can be finicky (e.g. Noto Sans italic); default fonts such as Arial render them reliably.
-        ...(spellingSystem?.startsWith("EN_CL_DIACRITICS")
-          ? { fontFamily: "Noto Sans, sans-serif" }
-          : {}),
+        ...(spellingFont ? { fontFamily: spellingFont } : {}),
         ...astyle.spellingCSS,
         // A future RTL reading-guide mode could flip horizontally based on the
         // main script direction, as considered in OmniAccess.
