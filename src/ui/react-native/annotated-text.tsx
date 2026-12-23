@@ -20,7 +20,7 @@ import type {
 } from "../../core/annotation/types.js";
 import { displayParts } from "../annotated-text-model.js";
 import { matchingSpelling } from "../../core/language/spelling-display.js";
-import { getTokenEnglishGloss, isVisible, phoneticPartToSpelling } from "../annotated-text-utils.js";
+import { getTokenEnglishGloss, isVisible, phoneticPartToSpelling, readingPadding } from "../annotated-text-utils.js";
 import { getAnnotatedSpelling, type AnnotatedSpelling } from "../../core/language/annotation-spelling.js";
 import type { SpellingSystem } from "../../core/language/spelling-systems.js";
 import type { TripleDisplayState } from "../types.js";
@@ -43,7 +43,8 @@ export type AnnotatedTextStyle = {
   /** Multiplier matching the web renderer's inter-token padding. */
   wordSpacing?: number;
   lineSpacing?: number;
-  tokenPhonicsColumnGap?: number;
+  /** Exact space between the parts of a word. By default readings keep at least 2 apart. */
+  tokenPhonicsColumnGap?: number | null;
   spellingOnBottom?: boolean;
   glossPlacement?: GlossPlacement;
   glossTextAboveEmoji?: boolean;
@@ -60,7 +61,7 @@ export const DEFAULT_ANNOTATED_TEXT_STYLE: Required<AnnotatedTextStyle> = {
   glossEmojiColor: "#000",
   wordSpacing: 3,
   lineSpacing: 4,
-  tokenPhonicsColumnGap: 0,
+  tokenPhonicsColumnGap: null,
   spellingOnBottom: false,
   glossPlacement: "bottom",
   glossTextAboveEmoji: false,
@@ -165,6 +166,7 @@ export function AnnotatedTextView({
   }, [model, annotatedText, prepared, selectedSystem, spellingSystem]);
   const formatted = prepared ?? (converted?.model === model && converted.system === selectedSystem ? converted.value : undefined);
   const resolved = { ...DEFAULT_ANNOTATED_TEXT_STYLE, ...astyle };
+  const padding = readingPadding(formatted?.spellingSystem, resolved.tokenPhonicsColumnGap);
 
   const contexts = model && annotatedText ? model.tokens.map((token, index) => {
     const context: AnnotatedTextTokenContext = {
@@ -300,7 +302,7 @@ export function AnnotatedTextView({
                     </View>
                   ) : null;
                   const baseRows = (reserveSpelling || showBase) ? (
-                    <View style={[styles.phonics, layoutDirection, { columnGap: resolved.tokenPhonicsColumnGap }]}>
+                    <View style={[styles.phonics, layoutDirection, { columnGap: resolved.tokenPhonicsColumnGap ?? 0 }]}>
                       {parts.map((part, partIndex) => {
                         // Preserve punctuation and missing readings in spelling-only mode.
                         const hasReading = !!formattedParts?.length || !!token.phoneticToken?.length;
@@ -314,7 +316,8 @@ export function AnnotatedTextView({
                             flexDirection: resolved.spellingOnBottom ? "column-reverse" : "column",
                           }]}>
                             {reserveSpelling && (
-                              <Text accessible={false} {...fontScaling} style={rubyStyle}>
+                              <Text accessible={false} {...fontScaling}
+                                style={[{ paddingHorizontal: spelling.trim() && spelling !== part[0] ? padding : 0 }, rubyStyle]}>
                                 {token.isWord === 1 || !showMainText ? spelling : EMPTY}
                               </Text>
                             )}

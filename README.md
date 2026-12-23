@@ -1790,6 +1790,12 @@ const astyle: AnnotatedTextStyle = {
 <AnnotatedTextView annotatedText={annotatedText} astyle={astyle} />;
 ```
 
+Readings keep at least 2px apart, so ones wider than their characters don't run together
+("muk6 luk6", not "muk6luk6"). The HTML, React Native and Phaser renderers do the same.
+Characters spread only where a reading is wider than they are, so kana stay joined. For an
+exact gap between the parts of a word instead, pass `astyle.tokenPhonicsColumnGap` (`"0"`
+for none), or `partGap` in Phaser.
+
 Use `inline` for an annotation in a sentence, heading or compact label. The main text
 shares the surrounding baseline. Long words can wrap between phonetic parts. For a
 button or link label, keep audio and word-detail actions outside the control.

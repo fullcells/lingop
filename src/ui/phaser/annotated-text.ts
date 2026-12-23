@@ -2,7 +2,7 @@ import Phaser from "phaser";
 import { matchingSpelling } from "../../core/language/spelling-display.js";
 import type { AnnotatedSpelling } from "../../core/language/annotation-spelling.js";
 
-import { layoutAnnotatedTokensWithLineBreaks } from "../annotated-text-utils.js";
+import { layoutAnnotatedTokensWithLineBreaks, readingPadding } from "../annotated-text-utils.js";
 import { prepareDisplayText, staticDisplayParts } from "../annotated-text-model.js";
 import type { AnnotatedText } from "../../core/annotation/types.js";
 
@@ -13,7 +13,8 @@ export type PhaserAnnotatedTextStyle = {
   spellingColor: string;
   fontFamily: string;
   fontStyle: string;
-  partGap: number;
+  /** Exact space between the parts of a word. By default readings keep at least 2px apart. */
+  partGap?: number;
   tokenGap: number;
   rubyGap: number;
   maxWidth?: number;
@@ -40,7 +41,6 @@ export function defaultPhaserAnnotatedTextStyle(): PhaserAnnotatedTextStyle {
     spellingColor: "#d4b86f",
     fontFamily: "sans-serif",
     fontStyle: "bold",
-    partGap: 0,
     tokenGap: 2,
     rubyGap: 5,
     lineSpacing: 5,
@@ -104,6 +104,7 @@ export class PhaserAnnotatedText extends Phaser.GameObjects.Container {
     const style = this.styleConfig;
     const { linearizedAText } = prepareDisplayText(this.annotatedText);
     const spelling = matchingSpelling(linearizedAText, this.preparedSpelling, this.preparedSpelling?.spellingSystem ?? null);
+    const padding = readingPadding(spelling?.spellingSystem, style.partGap);
     const columnFor = (part: RubyPart) => {
       // Phaser initialises the frame source when constructing Text. Changing
       // only its style resolution later can double the painted canvas bounds.
@@ -125,10 +126,10 @@ export class PhaserAnnotatedText extends Phaser.GameObjects.Container {
           padding: { x: 0, y: 0 },
         }).setOrigin(0.5)
         : null;
-      return { ...part, main, spelling, width: Math.max(main.width, spelling?.width ?? 0) };
+      return { ...part, main, spelling, width: Math.max(main.width, spelling ? spelling.width + 2 * padding : 0) };
     };
     type Column = ReturnType<typeof columnFor>;
-    const columnGap = (column: Column): number => column.tokenEnd ? style.tokenGap : style.partGap;
+    const columnGap = (column: Column): number => column.tokenEnd ? style.tokenGap : style.partGap ?? 0;
     const widthOf = (items: Column[]): number => items.reduce(
       (sum, column, index) => sum + column.width + (index === items.length - 1 ? 0 : columnGap(column)),
       0,

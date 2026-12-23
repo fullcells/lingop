@@ -1,4 +1,5 @@
 import { getSpellingPartDisplay } from "../core/language/spelling-display.js";
+import { SpellingSystem } from "../core/language/spelling-systems.js";
 import type { TripleDisplayState } from "./types.js";
 import type { AnnotatedToken, PhoneticPart } from "../core/annotation/types.js";
 
@@ -130,6 +131,14 @@ export function isVisible(state: TripleDisplayState, hinted: boolean): boolean {
 export function getTokenEnglishGloss(token: AnnotatedToken, showPrefix: boolean): string | null {
   const gloss = isWordToken(token) ? token.gloss ?? null : null;
   return gloss && !showPrefix ? gloss.replace(/^to /i, "") : gloss;
+}
+
+/** Space in px on each side of a reading, for every renderer, so that readings wider than their characters
+ * don't run together ("muk6luk6"). Two make OmniAccess's 0.125rem gap. Characters move only for a reading
+ * wider than they are, so kana stay joined. A caller's own gap replaces it, and Simple Phonemes hints
+ * share the letters of one word. */
+export function readingPadding(system: SpellingSystem | null | undefined, gap: string | number | null | undefined): number {
+  return gap == null && system !== SpellingSystem.EN_CL_PHONEMES ? 1 : 0;
 }
 
 export function inlineTokenPadding(index: number, count: number, size: number, spacing: number): string {

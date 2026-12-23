@@ -56,6 +56,18 @@ describe("native AnnotatedTextView", () => {
     expect(texts()).toEqual(["suupaa", "スーパー"]);
   });
 
+  it("keeps readings apart by default and uses the caller's gap instead", () => {
+    const annotatedText = annotation([{ text: "食べる", isWord: 1, phoneticToken: [["食", "た"], ["べ"], ["る"]] }]);
+    const styles = (key: string) => native.nodes.map(({ props }) => flatStyle(props.style)[key]).filter(Boolean);
+    render({ annotatedText });
+    expect(styles("paddingHorizontal")).toEqual([1]);
+    expect(styles("columnGap")).toEqual([]);
+    native.nodes.length = 0;
+    render({ annotatedText, astyle: { tokenPhonicsColumnGap: 4 } });
+    expect(styles("paddingHorizontal")).toEqual([]);
+    expect(styles("columnGap")).toEqual([4]);
+  });
+
   it("renders furigana, surface text, gloss and punctuation as native text", () => {
     render();
     expect(texts()).toEqual(["ねこ", "猫", "cat", "\u00a0", "。", "\u00a0"]);

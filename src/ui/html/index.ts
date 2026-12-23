@@ -7,7 +7,7 @@ import { getSpellingPartDisplay, matchingSpelling } from "../../core/language/sp
 import type { SpellingSystem } from "../../core/language/spelling-systems.js";
 import { prepareDisplayText, staticDisplayParts } from "../annotated-text-model.js";
 import {
-  getTokenEnglishGloss, inlineTokenPadding, isVisible, isWordToken, layoutAnnotatedTokensWithLineBreaks,
+  getTokenEnglishGloss, inlineTokenPadding, isVisible, isWordToken, layoutAnnotatedTokensWithLineBreaks, readingPadding,
 } from "../annotated-text-utils.js";
 import type { TripleDisplayState } from "../types.js";
 
@@ -80,7 +80,8 @@ function render(options: AnnotatedTextHTMLOptions, model: ReturnType<typeof prep
     showTokenGlossPrefix_TO__ = true, astyle: a = {}, fragment = false,
     wordClassName = fragment ? "" : "lingop-word", glossClassName = "lingop-gloss",
   } = options;
-  const readingStyle = style(font(a.spellingSize, a.spellingColor));
+  const padding = readingPadding(spelling?.spellingSystem, null);
+  const readingStyle = style(font(a.spellingSize, a.spellingColor) + (padding ? "padding-inline:" + padding + "px;" : ""));
   const rubyStyle = a.spellingOnBottom ? ' style="ruby-position:under"' : "";
   const baseStyle = font(a.mainTextSize, a.mainTextColor);
   const position = a.glossPlacement;

@@ -43,6 +43,22 @@ describe("standalone annotated text", () => {
     expect(annotatedText).toEqual(original);
   });
 
+  it("keeps readings apart in React and HTML, except Simple Phonemes and a caller's own gap", async () => {
+    const contents = text([{ text: "目錄", isWord: 1, phoneticToken: [["目", "muk6"], ["錄", "luk6"]] }], "yue");
+    const food = text([{ text: "食べる", isWord: 1, phoneticToken: [["食", "た"], ["べ"], ["る"]] }]);
+    const sign = text([{ text: "elephant", isWord: 1, phoneticToken: [["elephant", "EH1 L AH0 F AH0 N T"]] }], "en");
+    for (const [annotatedText, spellingSystem, padded] of [[contents, null, 2], [contents, S.YUE_YALE, 2],
+      [food, S.JA_HIRAGANA, 1], [food, S.JA_ROMAJI, 3], [sign, S.EN_CL_PHONEMES, 0]] as const) {
+      const props = { ...view, annotatedText, spellingSystem, preparedSpelling: await getAnnotatedSpelling(annotatedText, spellingSystem) };
+      const react = renderToStaticMarkup(<AnnotatedTextView {...props} />);
+      for (const html of [react, sync(props)]) expect(html.match(/padding-inline:1px/g) ?? []).toHaveLength(padded);
+      const own = renderToStaticMarkup(<AnnotatedTextView {...props} astyle={{ tokenPhonicsColumnGap: "0" }} />);
+      expect(own).not.toContain("padding-inline:1px");
+    }
+    const row = renderToStaticMarkup(<AnnotatedTextView {...view} annotatedText={food} spellingSystem={null} showMainText={false} />);
+    expect(row.match(/padding-inline:1px/g)).toHaveLength(1);
+  });
+
   it("updates a kana-only React view without changing containsPhonetics", async () => {
     const annotatedText = text([{ text: "スーパー", isWord: 1 }]);
     const ref = createRef<AnnotatedTextViewHandle>();
@@ -75,7 +91,7 @@ describe("standalone annotated text", () => {
     expect(sync(props)).toBe(await renderAnnotatedTextHTML({ annotatedText, spellingSystem }));
     expect(() => sync({ ...props, spellingSystem: S.YUE_YALE })).toThrow(/preparedSpelling/);
     expect(() => sync({ ...props, annotatedText: text([{ text: "音", isWord: 1 }], "yue") })).toThrow(/preparedSpelling/);
-    expect(sync({ ...props, spellingSystem: null })).toContain("<rt>jyut6</rt>");
+    expect(ruby(sync({ ...props, spellingSystem: null }))).toEqual(["jyut6"]);
   });
 
   it("refreshes an edited reading even if the characters and guide are unchanged", async () => {

@@ -21,6 +21,7 @@ import {
   isWordToken,
   layoutAnnotatedTokensWithLineBreaks,
   phoneticPartToSpelling,
+  readingPadding,
 } from "../annotated-text-utils.js";
 export { groupAnnotatedTokensToPreventWidows } from "../annotated-text-utils.js";
 
@@ -135,6 +136,7 @@ export type AnnotatedTextStyle = {
   spellingTextTransform?: TextTransformType | null;
   glossTextFontStyle?: FontStyleType | null;
   spellingFontStyle?: FontStyleType | null;
+  /** Exact space between the parts of a word. By default readings keep at least 2px apart. */
   tokenPhonicsColumnGap?: string | null;
   tokenPhonicSpellingLineHeight?: string | null;
 
@@ -605,6 +607,7 @@ function TokenPhoneticPartView({
     >
       <TokenSpellingTextSpan
         astyle={astyle}
+        isReading={!!spelling?.trim() && spelling !== chars}
         lang={lang}
         showMainText={showMainText}
         spellingSystem={spellingSystem}
@@ -628,12 +631,15 @@ function TokenPhoneticPartView({
 function TokenSpellingTextSpan({
   astyle,
   children,
+  isReading = false,
   lang,
   showMainText,
   spellingSystem,
 }: {
   astyle: ResolvedAnnotatedTextStyle;
   children: ReactNode;
+  /** Not the characters themselves, such as kana or punctuation in a pronunciation-only row. */
+  isReading?: boolean;
   lang: string;
   showMainText: boolean;
   spellingSystem: SpellingSystem | null | undefined;
@@ -643,6 +649,8 @@ function TokenSpellingTextSpan({
     : showMainText ? astyle.spellingSize : astyle.mainTextSize;
   const spellingFont = spellingFontFamily(spellingSystem);
   const empty = showMainText && typeof children === "string" && children.trim() === "";
+  // Labels pad their readings in annotated-text.css.
+  const padding = isReading && !astyle.layout ? readingPadding(spellingSystem, astyle.tokenPhonicsColumnGap) : 0;
   const localSpellingSize = ilike(lang, "yue")
     ? spellingSize + 2 // "LS Jyutping" tweak to be more visually equal in size.
     : spellingSize;
@@ -655,6 +663,7 @@ function TokenSpellingTextSpan({
         minHeight: "1em",
         width: phonemeHint ? (empty ? 0 : "max-content") : "100%",
         boxSizing: "border-box",
+        ...(padding ? { paddingInline: padding } : {}),
         textAlign: "center",
         userSelect: "none",
         whiteSpace: astyle.layout ? "pre-wrap" : isLangWordSpaced(lang) === true ? "pre" : undefined,

@@ -39,4 +39,25 @@ describe("Phaser annotated text", () => {
     expect(labels[0]!.y).toBeLessThan(labels[2]!.y);
     expect(labels[2]!.y).toBe(labels[6]!.y);
   });
+
+  it("spreads characters only for readings wider than they are", () => {
+    const annotatedText: AnnotatedText = {
+      lang: "yue", lang_text: "目錄", containsGloss: false, containsPhonetics: true, ref: null, owner_id: null,
+      tokens: [{ text: "目錄", isWord: 1, phoneticToken: [["目", "muk6"], ["錄", "luk6"]] }],
+    };
+    const distance = (reading: number, style = {}) => {
+      const x: Record<string, number> = {};
+      const scene = { add: {
+        existing() {},
+        text(_x: number, _y: number, text: string) {
+          return { width: text.length > 1 ? reading : 20, setOrigin() { return this; }, setPosition(at: number) { x[text] = at; } };
+        },
+      } };
+      new PhaserAnnotatedText(scene as never, 0, 0, annotatedText, style);
+      return x["luk6"]! - x["muk6"]!;
+    };
+    expect(distance(30)).toBe(32);
+    expect(distance(10)).toBe(20);
+    expect(distance(30, { partGap: 5 })).toBe(35);
+  });
 });
