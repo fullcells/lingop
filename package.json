@@ -1,6 +1,6 @@
 {
   "name": "lingop",
-  "version": "0.8.125",
+  "version": "0.8.126",
   "description": "Shared TypeScript code for Lingo web and native apps.",
   "type": "module",
   "exports": {
