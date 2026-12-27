@@ -6034,79 +6034,79 @@ export const cefrTopicEntries: CEFRTopicEntry[] = [
  },
  {
 	 "id": 1279,
-	 "topic": "2; 2T: Emergengies",
+	 "topic": "2; 2T: Emergencies",
 	 "topic_order": 0,
 	 "concept_id": 116
  },
  {
 	 "id": 1280,
-	 "topic": "2; 2T: Emergengies",
+	 "topic": "2; 2T: Emergencies",
 	 "topic_order": 1,
 	 "concept_id": 150
  },
  {
 	 "id": 1281,
-	 "topic": "2; 2T: Emergengies",
+	 "topic": "2; 2T: Emergencies",
 	 "topic_order": 2,
 	 "concept_id": 166
  },
  {
 	 "id": 1282,
-	 "topic": "2; 2T: Emergengies",
+	 "topic": "2; 2T: Emergencies",
 	 "topic_order": 3,
 	 "concept_id": 148
  },
  {
 	 "id": 1283,
-	 "topic": "2; 2T: Emergengies",
+	 "topic": "2; 2T: Emergencies",
 	 "topic_order": 125,
 	 "concept_id": 173
  },
  {
 	 "id": 1284,
-	 "topic": "2; 2T: Emergengies",
+	 "topic": "2; 2T: Emergencies",
 	 "topic_order": 126,
 	 "concept_id": 174
  },
  {
 	 "id": 1285,
-	 "topic": "2; 2T: Emergengies",
+	 "topic": "2; 2T: Emergencies",
 	 "topic_order": 127,
 	 "concept_id": 175
  },
  {
 	 "id": 1286,
-	 "topic": "2; 2T: Emergengies",
+	 "topic": "2; 2T: Emergencies",
 	 "topic_order": 128,
 	 "concept_id": 176
  },
  {
 	 "id": 1287,
-	 "topic": "2; 2T: Emergengies",
+	 "topic": "2; 2T: Emergencies",
 	 "topic_order": 129,
 	 "concept_id": 177
  },
  {
 	 "id": 1288,
-	 "topic": "2; 2T: Emergengies",
+	 "topic": "2; 2T: Emergencies",
 	 "topic_order": 130,
 	 "concept_id": 178
  },
  {
 	 "id": 1289,
-	 "topic": "2; 2T: Emergengies",
+	 "topic": "2; 2T: Emergencies",
 	 "topic_order": 131,
 	 "concept_id": 179
  },
  {
 	 "id": 1290,
-	 "topic": "2; 2T: Emergengies",
+	 "topic": "2; 2T: Emergencies",
 	 "topic_order": 132,
 	 "concept_id": 180
  },
  {
 	 "id": 1291,
-	 "topic": "2; 2T: Emergengies",
+	 "topic": "2; 2T: Emergencies",
 	 "topic_order": 133,
 	 "concept_id": 181
  },
@@ -10553,9 +10553,15 @@ export const cefrViewConceptsWithTopic: CEFRViewConceptWithTopic[] = // only run
 		}];
 	});
 
+/** Classic saves the full topic label as the learner's current topic. */
+export function normalizeCEFRTopic(topic: string): string {
+	return topic === "2; 2T: Emergengies" ? "2; 2T: Emergencies" : topic;
+}
+
 export function fetchCEFRConceptsByTopic(topic: string): CEFRViewConceptWithTopic[] {
+	const canonicalTopic = normalizeCEFRTopic(topic);
 	return cefrViewConceptsWithTopic
-		.filter(cv=>cv.topic==topic)
+		.filter(cv => cv.topic === canonicalTopic)
 		.sort((a, b) => a.topic_order - b.topic_order);
 }
 
