@@ -363,6 +363,11 @@ export function BiTextView({
         text,
         lang,
         signal: session.signal,
+        playbackSource: {
+          surface: contentContext === "LIMITED_TEMP_ANON" ? "translation" : "example",
+          sourceLang: localization.sourceContent.lang,
+          targetLang: localization.l10n_lang,
+        },
         wordSpans: lang === focusLang ? focusA8n?.tokens?.map(token => token.text) : undefined,
         apiVoiceAccessProfile,
         contentContext,

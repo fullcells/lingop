@@ -1,6 +1,7 @@
 export { invalidateFetchLocalizationCache } from "./fetch-localization.js";
 export {
   callTranslateCreateLimitedAnon,
+  TranslationInputTooLongError,
   callTranslate_storeForOwner,
 } from "./api-client.js";
 export type {

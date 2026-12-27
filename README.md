@@ -367,6 +367,22 @@ receive it from `useLingopClientData()`; their existing prop APIs are unchanged.
 Supabase client for standalone auth state, and accepts `null` to disable auth.
 Its subscription fields use the provider's client only when no override is passed.
 
+## Web speech and word details
+
+`subscribeToSpeechPlayback(listener)` from `lingop/ui/next` returns an unsubscribe
+function. It reports `requested` and the first `started` for each tagged playback,
+including playback that spans several languages. Events contain the language,
+surface and optional source and target languages. They exclude the text.
+`BiTextView` tags examples and translations. Word references use the `word`
+surface. Set `playbackSource: { surface: "annotation" }` on `speak` for a passage.
+Apps decide how to handle events.
+
+For localized character meanings, pass a `HancharGloss` component to
+`LingopClientDataProvider`. Web word details pass it `{ literal, enGloss }` for
+each component, including nested parts. The default displays the English gloss.
+The client reads two levels of components and readings per request and follows
+deeper branches as needed.
+
 ## Images in web word details
 
 `L10nWordDetailContent` automatically shows a compact, horizontally scrollable
@@ -753,6 +769,10 @@ ZIP/tar downloads are not substitutes for the prebuilt `.tgz` asset.
 ## Shared emoji glosses
 
 Use `GlossEmoji` for saved clues and `AnnotatedTextView` for annotated words.
+The web view skips emoji requests when `showGlossEmoji` is `"NEVER"`, even with
+Word help enabled. The English morphology module has its own side-effect-free
+package scope so bundlers can defer its lexicon until the first lookup.
+
 Both render the same glyphs. The standalone component does not need a provider or a lookup.
 
 ```tsx
@@ -805,7 +825,7 @@ Low-level annotation API calls, `callAnnotate_storedForOwner()` remains public a
 - `supabaseUserID`, `userEmail`, `signedInStatus`, and `enabledSubProd`: current Supabase auth/subscription state derived from the injected Supabase client. `signedInStatus` starts as `null` while auth is loading; `enabledSubProd` starts as `undefined` until the first `users_info.enabled_sub_prod` lookup completes.
 - `refreshEnabledSubProd()`: reloads `users_info.enabled_sub_prod` for the current Supabase user and updates `enabledSubProd`.
 - `fetchLocalization({ l10n_lang, sourceContent, isPublic?, retryAfterFailure? })`: returns the newest localization for a source-content record, using the client cache first and generating/fetching as needed. Results, including failures, are cached for the runtime by default; pass `retryAfterFailure: true` to fetch again on the next call after a null or rejected result (for example a failed public phrase request). `invalidateFetchLocalizationCache` (from `lingop/core`) clears one entry for a manual retry.
-- `createTransientTranslation({ sourceLang, sourceText, targetLang })`: creates and session-caches a reference-less Oral-to-Oral translation through the limited-anonymous backend.
+- `createTransientTranslation({ sourceLang, sourceText, targetLang })`: creates and session-caches a reference-less Oral-to-Oral translation through the limited-anonymous backend. A server HTTP 413 rejects with `TranslationInputTooLongError` (code `TRANSLATION_INPUT_TOO_LONG`) without reading the response body. Retry is supported.
 - `createOralToSignedTranslation({ sourceLang, sourceText, targetLang })`: creates and session-caches an ordered SignWord/fingerspelling translation. Its rich response preserves related-Sign-Language provenance and warnings.
 - `createSignedToOralTranslation({ sourceLang, sourceSignWordIds, targetLang })`: creates and session-caches natural Oral Language text from an ordered SignWord ID sequence.
 - `updateTranslationsCaches(rows)`: merges translation rows into the owned translation cache and keeps the newest entries first.
@@ -829,7 +849,7 @@ Low-level annotation API calls, `callAnnotate_storedForOwner()` remains public a
 - A hyphenated English gloss such as `north-east` first uses its exact catalogue row. When that row is missing, it tries `northeast` before `north east`. Store an exact hyphenated row where the hyphen changes the meaning.
 - Inflected final words also retain stored compounds and phrases: `dishes` → `dish`, `slow-simmered` → `slow-simmer`, `stir-fried` → `stir-fry`, and `blind man's biscuit` uses `blind man` for the possessive phrase. Exact stored spellings take precedence. A small explicit set of adjective families covers forms such as `cheesy` → `cheese`, `saucy` → `sauce`, and `silken`/`silky` → `silk`; arbitrary adjective endings are not stripped. These fallbacks use the existing local row index and lemmatizer, without additional database reads or dependencies. Existing consumers receive them when updating Lingop; no calling-code changes are required.
 - `traceEmoji(en_gloss, study_word?, study_lang?)`: opt-in inspection of the emoji entries that contribute to the result. Clients returned by `createLingoDataClient()` expose this method; it is optional on the base `LingoDataClient` type to keep consumer-provided implementations compatible. Existing generation methods and their return values are unchanged. See the inspection example below.
-- `isNotCoreWord(word_lang, word, gloss?)`, `getSBWordsForLangDir(word_lang, gloss_lang)`, `refreshCoreSBWordsCache(word_lang, gloss_lang)`, and `fetchAndGenGloss({ source_lang, source_word, target_lang })`: use the shared SBWords cache for core-word checks and one-word gloss generation.
+- `isNotCoreWord(word_lang, word, gloss?)`, `getSBWordsForLangDir(word_lang, gloss_lang)`, `refreshCoreSBWordsCache(word_lang, gloss_lang)`, and `fetchAndGenGloss({ source_lang, source_word, target_lang })`: use the shared dictionary for core-word checks and one-word gloss generation. Gloss requests batch saved lookups by language pair and cache each word per client for five minutes. Set `generateIfMissing: false` for saved-only lookups. Special senses take priority.
 - `getHancharDecomposition(literal)`: returns one Unicode character's canonical component tree and available Japanese, Cantonese, and Mandarin readings from the public Han-character dataset. Repeated successful lookups are cached by the client instance.
 - `createWordExposureRow(...)`, `addWORDExposureNow(...)`, `getWORDExposureRow(...)`, and `deleteWORDExposureRow(...)`: manage the authenticated user's per-word exposure rows through the Supabase client already owned by `LingoDataClient`.
 

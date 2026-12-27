@@ -12,6 +12,6 @@ describe("emojify's English lemmatizer", () => {
     const source = await readFile(`${coreDirectory}/emojify.ts`, "utf8");
     const staticImports = source.match(/^import(?!\s+type\b)[^;]*from\s+"[^"]+";/gm) ?? [];
     expect(staticImports.filter((line) => line.includes("morphologize-en-word"))).toEqual([]);
-    expect(source).toContain('import("./morphologize-en-word.js")');
+    expect(source).toContain('import("./morphology/morphologize-en-word.js")');
   });
 });

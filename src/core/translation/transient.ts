@@ -1,7 +1,7 @@
 import type { BEApiBaseUrlOptions } from "../backend-api.js";
 import { checkTransientTextLength } from "../language/transient-text-limits.js";
 import type { Localization } from "../misc.js";
-import { callTranslateCreateLimitedAnon } from "./api-client.js";
+import { callTranslateCreateLimitedAnon, TranslationInputTooLongError } from "./api-client.js";
 import {
   callTranslateOralToSignedLimitedAnon,
   callTranslateSignedToOralLimitedAnon,
@@ -33,6 +33,7 @@ function createTranslationCache<T>(
       results.set(key, result);
       return result;
     } catch (error) {
+      if (error instanceof TranslationInputTooLongError) throw error;
       console.error(failureMessage, error);
       return null;
     } finally {

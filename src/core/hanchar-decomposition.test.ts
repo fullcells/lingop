@@ -1,36 +1,44 @@
 import { describe, expect, it, vi } from "vitest";
 
 import { getHancharDecomposition } from "./hanchar-decomposition.js";
-import type { SupabaseQueryLike, SupabaseQueryResult } from "./supabase.js";
 
-function queryFor(data: unknown[]): SupabaseQueryLike {
-  let rows = data;
-  const query: SupabaseQueryLike = {
-    eq: vi.fn((column: string, value: unknown) => {
-      rows = rows.filter((row) =>
-        !!row && typeof row === "object" &&
-        (row as Record<string, unknown>)[column] === value
-      );
-      return query;
-    }),
-    in: vi.fn((column: string, values: unknown[]) => {
-      rows = rows.filter((row) =>
-        !!row && typeof row === "object" &&
-        values.includes((row as Record<string, unknown>)[column])
-      );
-      return query;
-    }),
-    order: vi.fn(() => query),
-    then: (resolve, reject) =>
-      Promise.resolve({ data: rows, error: null } satisfies SupabaseQueryResult)
-        .then(resolve, reject),
-  };
-  return query;
+type Row = Record<string, unknown>;
+
+// Model the joined response with real parent links, including the boundary
+// where the query asks for ids only to detect still deeper branches.
+function joinedClient(tables: Record<string, Row[]>) {
+  function expand(row: Row, depth: number): Row {
+    const parts = tables.hanchar_components!.filter(part => part.hanchar_id === row.id);
+    const readings = tables.hanchar_readings!.filter(r => r.hanchar_id === row.id);
+    if (!depth) return { ...row, readings, more: parts.map(({ id }) => ({ id })) };
+    return {
+      ...row, readings,
+      parts: parts.map(part => {
+        const child = tables.hanchars!.find(c => c.id === part.component_hanchar_id);
+        return { ...part, child: child && expand(child, depth - 1) };
+      }),
+    };
+  }
+  const eq = vi.fn(async (column: string, literal: string) => {
+    expect(column).toBe("literal");
+    const row = tables.hanchars!.find(c => c.literal === literal);
+    return { data: row ? [expand(row, 2)] : [], error: null };
+  });
+  const select = vi.fn((fields: string) => {
+    expect(fields.match(/parts:hanchar_components!hanchar_id/g)).toHaveLength(2);
+    expect(fields.match(/readings:hanchar_readings/g)).toHaveLength(3);
+    expect(fields).toContain("more:hanchar_components!hanchar_id(id)");
+    return { eq };
+  });
+  return { from: (table: string) => {
+    expect(table).toBe("hanchars");
+    return { select };
+  }, eq };
 }
 
 describe("getHancharDecomposition", () => {
   it("returns an ordered component tree and readings", async () => {
-    const tables: Record<string, unknown[]> = {
+    const tables: Record<string, Row[]> = {
       hanchars: [
         { id: 1, literal: "語", en_gloss: "language; word", decomposition: "⿰言吾" },
         { id: 2, literal: "言", en_gloss: "speech", decomposition: null },
@@ -97,11 +105,7 @@ describe("getHancharDecomposition", () => {
         },
       ],
     };
-    const supabaseClient = {
-      from: vi.fn((table: string) => ({
-        select: vi.fn(() => queryFor(tables[table] ?? [])),
-      })),
-    };
+    const supabaseClient = joinedClient(tables);
 
     await expect(
       getHancharDecomposition("語", { supabaseClient }),
@@ -174,16 +178,14 @@ describe("getHancharDecomposition", () => {
   });
 
   it("returns null when a character has not been prefetched", async () => {
-    const supabaseClient = {
-      from: vi.fn(() => ({ select: vi.fn(() => queryFor([])) })),
-    };
+    const supabaseClient = joinedClient({ hanchars: [] });
     await expect(
       getHancharDecomposition("𠄘", { supabaseClient }),
     ).resolves.toBeNull();
   });
 
   it("recursively follows decompositions stored under component characters", async () => {
-    const tables: Record<string, unknown[]> = {
+    const tables: Record<string, Row[]> = {
       hanchars: [
         { id: 1, literal: "貓", en_gloss: "cat", decomposition: "⿰豸苗" },
         { id: 2, literal: "苗", en_gloss: "seedling", decomposition: "⿱艹田" },
@@ -221,13 +223,10 @@ describe("getHancharDecomposition", () => {
       ],
       hanchar_readings: [],
     };
-    const supabaseClient = {
-      from: vi.fn((table: string) => ({
-        select: vi.fn(() => queryFor(tables[table] ?? [])),
-      })),
-    };
+    const supabaseClient = joinedClient(tables);
 
     const result = await getHancharDecomposition("貓", { supabaseClient });
+    expect(supabaseClient.eq).toHaveBeenCalledTimes(1);
 
     expect(result?.components[0]).toMatchObject({
       literal: "苗",
@@ -240,7 +239,7 @@ describe("getHancharDecomposition", () => {
   });
 
   it("recursively resolves supplementary-plane components into displayable parts", async () => {
-    const tables: Record<string, unknown[]> = {
+    const tables: Record<string, Row[]> = {
       hanchars: [
         { id: 1, literal: "機", en_gloss: "machine", decomposition: "⿰木幾" },
         { id: 2, literal: "幾", en_gloss: "several", decomposition: "⿹⿻戈𢆶人" },
@@ -287,13 +286,10 @@ describe("getHancharDecomposition", () => {
       ],
       hanchar_readings: [],
     };
-    const supabaseClient = {
-      from: vi.fn((table: string) => ({
-        select: vi.fn(() => queryFor(tables[table] ?? [])),
-      })),
-    };
+    const supabaseClient = joinedClient(tables);
 
     const result = await getHancharDecomposition("機", { supabaseClient });
+    expect(supabaseClient.eq.mock.calls).toEqual([["literal", "機"], ["literal", "𢆶"]]);
 
     expect(result?.components[0]).toMatchObject({
       literal: "幾",
@@ -308,17 +304,34 @@ describe("getHancharDecomposition", () => {
     });
   });
 
+  it("shares raw reads across branches, limits cycles and orders nested Japanese readings", async () => {
+    const link = (id: number, hanchar_id: number, component_hanchar_id: number) => ({
+      id, hanchar_id, component_hanchar_id, ordinal: id,
+      parent_hanchar_component_id: null, role: null, source: null,
+    });
+    const supabaseClient = joinedClient({
+      hanchars: ["森", "林", "木"].map((literal, id) => ({ id, literal, en_gloss: null, decomposition: null })),
+      hanchar_components: [link(0, 0, 1), link(1, 0, 1), link(2, 1, 2), link(3, 2, 0)],
+      hanchar_readings: [
+        { hanchar_id: 2, lang: "ja", reading: "き", reading_type: "kun", source: null },
+        { hanchar_id: 2, lang: "ja", reading: "もく", reading_type: "on", source: null },
+      ],
+    });
+    const result = await getHancharDecomposition("森", { supabaseClient });
+    expect(supabaseClient.eq.mock.calls).toEqual([["literal", "森"], ["literal", "木"]]);
+    const [a, b] = result!.components;
+    expect(a!.components[0]).not.toBe(b!.components[0]);
+    expect(a!.components[0]!.readings.map(r => r.reading)).toEqual(["もく", "き"]);
+    expect(a!.components[0]!.components[0]!.components).toEqual([]);
+  });
+
   it("returns atomic characters so the UI can still show the component", async () => {
-    const tables: Record<string, unknown[]> = {
+    const tables: Record<string, Row[]> = {
       hanchars: [{ id: 1, literal: "一", en_gloss: "one", decomposition: null }],
       hanchar_components: [],
       hanchar_readings: [],
     };
-    const supabaseClient = {
-      from: vi.fn((table: string) => ({
-        select: vi.fn(() => queryFor(tables[table] ?? [])),
-      })),
-    };
+    const supabaseClient = joinedClient(tables);
 
     await expect(
       getHancharDecomposition("一", { supabaseClient }),

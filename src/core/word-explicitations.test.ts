@@ -89,7 +89,17 @@ describe("word explicitations", () => {
     await expect(loadWordExplicitationsRows({ supabaseClient, forceRefresh: true })).resolves.toEqual(rows);
     await expect(loadWordExplicitationsRows({ supabaseClient })).resolves.toEqual(rows);
 
+    expect(select).toHaveBeenCalledTimes(1);
+  });
+
+  it("pages until a short page without issuing a count request", async () => {
+    const data = Array.from({ length: 1001 }, (_, id) => ({ ...rows[0]!, id }));
+    const { supabaseClient, select } = makeSupabaseClient(data);
+    await expect(loadWordExplicitationsRows({ supabaseClient, forceRefresh: true })).resolves.toEqual(data);
     expect(select).toHaveBeenCalledTimes(2);
+    for (const call of select.mock.calls) expect(call).toHaveLength(1);
+    // Restore the shared fixture used by the direction checks.
+    await loadWordExplicitationsRows({ ...makeSupabaseClient(rows), forceRefresh: true });
   });
 
   it("returns one-way explicitations when the target language is B", async () => {

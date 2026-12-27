@@ -263,7 +263,28 @@ export async function getActiveVoiceForLang(
   return voiceOptions.available.voices[0] ?? null;
 }
 
+export type SpeechPlaybackSource = {
+  surface: "translation" | "example" | "word" | "annotation";
+  sourceLang?: string;
+  targetLang?: string;
+};
+
+export type SpeechPlaybackEvent = SpeechPlaybackSource & {
+  phase: "requested" | "started";
+  lang: string;
+};
+
+type PlaybackListener = (event: SpeechPlaybackEvent) => void;
+const playbackListeners = new Set<PlaybackListener>();
+
+/** Observe tagged speech and word playback without exposing the text or voice request. */
+export function subscribeToSpeechPlayback(listener: PlaybackListener): () => void {
+  playbackListeners.add(listener);
+  return () => { playbackListeners.delete(listener); };
+}
+
 export type SpeechSynthSpeakRequest = {
+  playbackSource?: SpeechPlaybackSource | undefined;
   text: string;
   lang: string;
   /** Word boundaries from an annotation, when available. */
@@ -289,12 +310,33 @@ export async function speak({
   embeddedLang,
   embeddedVoiceOverride,
   onLoadingChange,
+  playbackSource,
   ...request
 }: SpeechSynthSpeakRequest): Promise<void> {
   // A newer speech request also replaces a dictionary lookup still in flight.
   activeRecording?.abort();
   const recordingSession = new AbortController();
   activeRecording = recordingSession;
+  const word = request.ref && "file" in request.ref && request.ref.file === "WORDS";
+  const source: SpeechPlaybackSource | undefined = playbackSource ?? (word ? { surface: "word" } : undefined);
+  const listeners = source ? [...playbackListeners] : [];
+  function report(phase: SpeechPlaybackEvent["phase"]) {
+    if (!source || request.signal?.aborted || recordingSession.signal.aborted) return;
+    // Whitelist metadata even when a JS caller passes extra properties.
+    const { surface, sourceLang, targetLang } = source;
+    for (const listener of listeners) {
+      if (!playbackListeners.has(listener)) continue;
+      try {
+        listener({
+          phase, lang: request.lang, surface,
+          ...(sourceLang ? { sourceLang } : {}),
+          ...(targetLang ? { targetLang } : {}),
+        });
+      } catch { /* Optional observers must not break playback. */ }
+    }
+  }
+  let started = false;
+  report("requested");
   const loading = (isLoading: boolean) => {
     if (isLoading && request.signal?.aborted) return;
     onLoadingChange?.(isLoading);
@@ -309,7 +351,15 @@ export async function speak({
         ...request,
         ...segment,
         recordingSignal: recordingSession.signal,
-        onLoadingChange: loading,
+        // Only the engine callback signals playback. Abort and finally also
+        // clear loading, and buffering or a new segment can resume it.
+        onLoadingChange: (isLoading) => {
+          if (!isLoading && !started) {
+            started = true;
+            report("started");
+          }
+          loading(isLoading);
+        },
         voiceOverride: segment.lang === request.lang
           ? request.voiceOverride : embeddedVoiceOverride,
       });

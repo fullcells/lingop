@@ -213,6 +213,15 @@ export function callTranslate_storeForOwner({
   return request;
 }
 
+/** An upstream size limit can differ from the local input limit. Never echo the submitted text. */
+export class TranslationInputTooLongError extends Error {
+  readonly code = "TRANSLATION_INPUT_TOO_LONG";
+
+  constructor() {
+    super("Translation input too long.");
+  }
+}
+
 export async function callTranslateCreateLimitedAnon({
   source_lang,
   source_text,
@@ -240,6 +249,7 @@ export async function callTranslateCreateLimitedAnon({
   });
 
   if (!res.ok) {
+    if (res.status === 413) throw new TranslationInputTooLongError();
     throw new Error(
       `External /translate-create-limited-anon failed. HTTP ${res.status}. Data: ${JSON.stringify(
         await readErrorResponse(res),

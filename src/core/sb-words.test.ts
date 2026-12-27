@@ -67,6 +67,15 @@ function makeQuery(
       filters[column] = value;
       return query;
     }),
+    in: vi.fn((column: string, values: unknown[]) => {
+      filters[column] = values;
+      return query;
+    }),
+    filter: vi.fn((column: string, operator: string, value: string) => {
+      expect(operator).toBe("imatch");
+      filters[column] = new RegExp(value, "i");
+      return query;
+    }),
     is: vi.fn((column: string, value: unknown) => {
       filters[column] = value;
       return query;
@@ -92,7 +101,8 @@ function makeSupabaseClient(rows: SBWordRow2[]): {
     makeQuery((filters, from, to) => {
       const filtered = rows.filter((row) =>
         Object.entries(filters).every(([column, value]) => {
-          if (column === "is_core") return row.is_core === value;
+          if (column === "word" && value instanceof RegExp) return value.test(row.word);
+          if (column === "is_core") return Array.isArray(value) ? value.includes(row.is_core) : row.is_core === value;
           return (row as unknown as Record<string, unknown>)[column] === value;
         }),
       );
@@ -227,6 +237,11 @@ describe("sb words", () => {
       ),
     ).resolves.toEqual(createdRow);
 
+    await expect(directlyFetchAndGenSBWord(
+      { source_lang: "en", source_word: "dog", target_lang: "yue", generateIfMissing: false },
+      { supabaseClient: authenticatedClient, requestFetch },
+    )).resolves.toEqual(createdRow);
+    expect(requestFetch).toHaveBeenCalledTimes(1);
     expect(requestFetch).toHaveBeenCalledWith(
       `${BE_API_PRODUCTION_URL}/api/sb-translate-and-upsert-sbword`,
       expect.objectContaining({

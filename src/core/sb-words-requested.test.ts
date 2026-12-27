@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { clearSBWordsCache, getSBWordsForWords, type SBWordRow2 } from './sb-words.js';
+import { clearSBWordsCache, directlyFetchAndGenSBWord, getSBWordsForWords, type SBWordRow2 } from './sb-words.js';
 
 const row = (id: number, word: string): SBWordRow2 => ({ id, word, word_lang: 'yue', gloss_lang: 'en', gloss: `gloss ${id}`, is_core: true, is_human_verified: true, created_at: '2026-10-13' });
 function database(rows: SBWordRow2[]) {
@@ -34,6 +34,31 @@ describe('requested saved words', () => {
     expect(await getSBWordsForWords('yue', 'en', words, { supabaseClient: db })).toEqual(data.slice(0, 4));
     expect(calls).toHaveLength(1);
     expect(calls[0]!.filters).toMatchObject({ word_lang: 'yue', gloss_lang: 'en', is_core: [true, false] });
+  });
+
+  it('batches exact glosses by direction and caches by word with retry and priority preserved', async () => {
+    const { db, calls, fail } = database([
+      { ...row(1, 'Tea'), is_human_verified: false },
+      row(2, 'Tea'), { ...row(3, 'Tea'), is_core: false }, row(4, '(a)*'), row(5, 'Tea time'),
+    ]);
+    const lookup = (source_word: string, source_lang = 'yue') => directlyFetchAndGenSBWord(
+      { source_lang, target_lang: 'en', source_word, generateIfMissing: false }, { supabaseClient: db },
+    );
+    const found = await Promise.all([lookup('TEA'), lookup('(a)*'), lookup('Tea'), lookup(' Tea ')]);
+    expect(found.map(r => r?.id)).toEqual([3, 4, 3, undefined]);
+    expect((await lookup('tea'))?.id).toBe(3);
+    expect(calls).toHaveLength(1);
+    expect(new RegExp(String(calls[0]!.filters.word), 'i').test('Tea time')).toBe(false);
+    await lookup('missing', 'ja');
+    expect(calls).toHaveLength(2);
+    fail(true);
+    await expect(lookup('missing')).rejects.toThrow('offline');
+    fail(false);
+    expect(await lookup('missing')).toBeNull();
+    expect(calls).toHaveLength(4);
+    vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 300_001);
+    await lookup('tea');
+    expect(calls).toHaveLength(5);
   });
 
   it('pages duplicate gloss candidates and batches more than fifty distinct words', async () => {

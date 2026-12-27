@@ -37,10 +37,14 @@ type HancharRow = {
   literal: string;
   en_gloss: string | null;
   decomposition: string | null;
+  readings?: unknown;
+  parts?: unknown;
+  more?: unknown;
 };
 type HancharComponentRow = {
   id: number;
   component_hanchar_id: number;
+  child?: unknown;
   parent_hanchar_component_id: number | null;
   ordinal: number;
   role: HancharComponentRole | null;
@@ -94,6 +98,37 @@ function isReadingRow(value: unknown): value is HancharReadingRow {
     (row.source === null || typeof row.source === "string");
 }
 
+// Fetch two levels per read. At the boundary, a small id-only relation
+// distinguishes an atomic character from a branch that needs another read.
+function treeSelect(depth: number): string {
+  const fields = "id,literal,en_gloss,decomposition,readings:hanchar_readings(hanchar_id,lang,reading,reading_type,source)";
+  if (!depth) return fields + ",more:hanchar_components!hanchar_id(id)";
+  return fields + ",parts:hanchar_components!hanchar_id(" +
+    "id,component_hanchar_id,parent_hanchar_component_id,ordinal,role,source," +
+    "child:hanchars!component_hanchar_id(" + treeSelect(depth - 1) + "))";
+}
+
+const selection = treeSelect(2);
+
+function readingsFor(row: HancharRow): HancharReading[] {
+  if (!Array.isArray(row.readings)) return [];
+  // Joined rows are unordered. Display Japanese on-readings before kun-readings.
+  const rank = (r: HancharReadingRow) => r.lang === "ja" && r.reading_type === "on" ? 0 : 1;
+  return row.readings.filter(isReadingRow)
+    .filter(r => r.hanchar_id === row.id)
+    .sort((a, b) => a.lang.localeCompare(b.lang) || rank(a) - rank(b))
+    .map(({ lang, reading, reading_type, source }) => ({ lang, reading, readingType: reading_type, source }));
+}
+
+async function readTree(client: SupabaseRuntimeClient, literal: string): Promise<HancharRow | null> {
+  const { data, error } = await client.from("hanchars").select(selection).eq("literal", literal);
+  if (error) {
+    console.error("Supabase hanchar detail select error:", errorMessage(error));
+    return null;
+  }
+  return Array.isArray(data) ? data.find(isHancharRow) ?? null : null;
+}
+
 /** Loads one canonical decomposition tree and its available readings. */
 export async function getHancharDecomposition(
   literal: string,
@@ -111,118 +146,37 @@ export async function getHancharDecomposition(
     return null;
   }
 
-  return loadHancharDecomposition(
-    normalizedLiteral,
-    client,
-    new Set<string>(),
-    new Map<string, HancharDecomposition | null>(),
-  );
-}
+  // Only raw reads are shared. Each path needs independent component objects
+  // and a separate cycle guard, even when siblings reference the same glyph.
+  const cache = new Map<string, Promise<HancharRow | null>>();
+  const read = (key: string) => readTree(client, key);
+  return loadTree(normalizedLiteral, new Set());
 
-async function loadHancharDecomposition(
-  literal: string,
-  client: SupabaseRuntimeClient,
-  ancestors: ReadonlySet<string>,
-  cache: Map<string, HancharDecomposition | null>,
-): Promise<HancharDecomposition | null> {
-  // Malformed source data must not make the recursive component lookup loop.
-  if (ancestors.has(literal)) return null;
-
-  if (cache.has(literal)) return cache.get(literal) ?? null;
-
-  const result = await (async (): Promise<HancharDecomposition | null> => {
-    const nextAncestors = new Set(ancestors);
-    nextAncestors.add(literal);
-
-    const hancharResult = await client
-      .from("hanchars")
-      .select("id, literal, en_gloss, decomposition")
-      .eq("literal", literal);
-    if (hancharResult.error) {
-      console.error("Supabase hanchars select error:", errorMessage(hancharResult.error));
-      return null;
+  async function loadTree(
+    key: string,
+    ancestors: ReadonlySet<string>,
+    embedded?: HancharRow,
+  ): Promise<HancharDecomposition | null> {
+    if (ancestors.has(key)) return null;
+    let hanchar: HancharRow | null | undefined = embedded;
+    if (!hanchar || (Array.isArray(hanchar.more) && hanchar.more.length)) {
+      if (!cache.has(key)) cache.set(key, read(key));
+      hanchar = await cache.get(key);
     }
-
-    const hanchar = Array.isArray(hancharResult.data)
-      ? hancharResult.data.find(isHancharRow)
-      : undefined;
     if (!hanchar) return null;
 
-    const componentsResult = await client
-      .from("hanchar_components")
-      .select(
-        "id, component_hanchar_id, parent_hanchar_component_id, ordinal, role, source",
-      )
-      .eq("hanchar_id", hanchar.id)
-      .order("ordinal", { ascending: true });
-
-    if (componentsResult.error) {
-      console.error(
-        "Supabase hanchar detail select error:",
-        errorMessage(componentsResult.error),
-      );
-      return null;
-    }
-
-    const componentRows = Array.isArray(componentsResult.data)
-      ? componentsResult.data.filter(isComponentRow)
-      : [];
-    const componentHancharIds = [
-      ...new Set(componentRows.map((row) => row.component_hanchar_id)),
-    ];
-    const hancharsById = new Map<number, HancharRow>([[hanchar.id, hanchar]]);
-    const readingsByHancharId = new Map<number, HancharReading[]>();
-    const detailHancharIds = [hanchar.id, ...componentHancharIds];
-
-    const [componentHancharsResult, readingsResult] = await Promise.all([
-      componentHancharIds.length > 0
-        ? client
-          .from("hanchars")
-          .select("id, literal, en_gloss, decomposition")
-          .in("id", componentHancharIds)
-        : Promise.resolve({ data: [], error: null }),
-      client
-        .from("hanchar_readings")
-        .select("hanchar_id, lang, reading, reading_type, source")
-        .in("hanchar_id", detailHancharIds)
-        .order("lang", { ascending: true }),
-    ]);
-
-    if (componentHancharsResult.error || readingsResult.error) {
-      console.error(
-        "Supabase component hanchar detail select error:",
-        errorMessage(componentHancharsResult.error ?? readingsResult.error),
-      );
-      return null;
-    }
-
-    for (const row of Array.isArray(componentHancharsResult.data)
-      ? componentHancharsResult.data
-      : []) {
-      if (isHancharRow(row)) hancharsById.set(row.id, row);
-    }
-    for (const row of Array.isArray(readingsResult.data)
-      ? readingsResult.data.filter(isReadingRow)
-      : []) {
-      const readings = readingsByHancharId.get(row.hanchar_id) ?? [];
-      readings.push({
-        lang: row.lang,
-        reading: row.reading,
-        readingType: row.reading_type,
-        source: row.source,
-      });
-      readingsByHancharId.set(row.hanchar_id, readings);
-    }
-
+    const nextAncestors = new Set(ancestors);
+    nextAncestors.add(key);
+    const componentRows = Array.isArray(hanchar.parts) ? hanchar.parts.filter(isComponentRow) : [];
     const componentsById = new Map<number, HancharComponent>();
     for (const row of componentRows) {
-      const componentHanchar = hancharsById.get(row.component_hanchar_id);
-      if (!componentHanchar) continue;
+      const componentHanchar = row.child;
+      if (!isHancharRow(componentHanchar) || componentHanchar.id !== row.component_hanchar_id) continue;
       componentsById.set(row.id, {
         literal: componentHanchar.literal,
         enGloss: componentHanchar.en_gloss,
         decomposition: componentHanchar.decomposition,
-        readings: readingsByHancharId.get(componentHanchar.id) ?? [],
+        readings: readingsFor(componentHanchar),
         ordinal: row.ordinal,
         role: row.role ?? "structural",
         source: row.source,
@@ -251,14 +205,10 @@ async function loadHancharDecomposition(
     // character. Follow those records so a component such as 苗 can expose 艹
     // and 田 even though those rows are not duplicated under 貓.
     await Promise.all(
-      [...componentsById.values()].map(async (component) => {
-        if (component.components.length > 0) return;
-        const nested = await loadHancharDecomposition(
-          component.literal,
-          client,
-          nextAncestors,
-          cache,
-        );
+      componentRows.map(async (row) => {
+        const component = componentsById.get(row.id);
+        if (!component || component.components.length || !isHancharRow(row.child)) return;
+        const nested = await loadTree(component.literal, nextAncestors, row.child);
         if (nested?.components.length) component.components = nested.components;
         if (nested) component.decomposition = nested.decomposition;
       }),
@@ -269,10 +219,7 @@ async function loadHancharDecomposition(
       enGloss: hanchar.en_gloss,
       decomposition: hanchar.decomposition,
       components: rootComponents,
-      readings: readingsByHancharId.get(hanchar.id) ?? [],
+      readings: readingsFor(hanchar),
     };
-  })();
-
-  cache.set(literal, result);
-  return result;
+  }
 }

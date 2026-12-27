@@ -99,17 +99,8 @@ async function fetchWordExplicitationsRows(
     return [];
   }
 
-  const { count, error: countError } = await supabaseClient
-    .from("word_explicitations")
-    .select("id", { count: "exact", head: true });
-
-  if (countError || count == null) {
-    console.error(countError);
-    return [];
-  }
-
   const entries: WordExplicitationsRow[] = [];
-  for (let offset = 0; offset < count; offset += WORD_EXPLICITATIONS_BATCH_SIZE) {
+  for (let offset = 0;; offset += WORD_EXPLICITATIONS_BATCH_SIZE) {
     const { data, error } = await supabaseClient
       .from("word_explicitations")
       .select(
@@ -123,7 +114,9 @@ async function fetchWordExplicitationsRows(
       return [];
     }
 
-    entries.push(...((data ?? []).filter(isWordExplicitationsRow)));
+    const page = data ?? [];
+    entries.push(...page.filter(isWordExplicitationsRow));
+    if (page.length < WORD_EXPLICITATIONS_BATCH_SIZE) break;
   }
 
   return entries;

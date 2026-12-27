@@ -144,9 +144,13 @@ export const LANGSNAMES: LangNamesByCode = {
       "cmn-hant": "希臘語",
       "cmn-pinyin": "xīlāyǔ"
    },
+   "arz": {
+      "es": "árabe egipcio",
+      "cmn-hant": "埃及阿拉伯語"
+   },
    "ta": {
       "en": "Tamil",
-      "es": "Tamil",
+      "es": "tamil",
       "fr": "tamoul",
       "de": "Tamil",
       "ko": "타밀어",
@@ -315,7 +319,7 @@ export const LANGSNAMES: LangNamesByCode = {
    },
    "mk": {
       "en": "Macedonian",
-      "es": "macedónio",
+      "es": "macedonio",
       "fr": "macédonien",
       "de": "Mazedonisch",
       "ko": "마케도니아어",

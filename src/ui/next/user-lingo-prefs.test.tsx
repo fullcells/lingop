@@ -42,3 +42,25 @@ it("keeps Thai and Greek opt-ins independent of each other and the legacy script
     vi.unstubAllGlobals();
   }
 });
+
+it("keeps preferences usable when even accessing localStorage throws", async () => {
+  vi.stubGlobal("window", { get localStorage() { throw new DOMException("Disabled", "SecurityError"); } });
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  let pref: ReturnType<typeof useUserLingoPrefsData>;
+  function Probe() {
+    pref = useUserLingoPrefsData();
+    return null;
+  }
+  let tree: ReactTestRenderer;
+  try {
+    await act(async () => {
+      tree = create(<UserLingoPrefsDataProvider focusLang="th"><Probe /></UserLingoPrefsDataProvider>);
+    });
+    expect(pref!.showMainTextReadingGuide).toBe(false);
+    await act(async () => pref.setShowMainTextReadingGuide(true));
+    expect(pref!.showMainTextReadingGuide).toBe(true);
+  } finally {
+    await act(async () => tree?.unmount());
+    vi.unstubAllGlobals();
+  }
+});

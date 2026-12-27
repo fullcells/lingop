@@ -27,6 +27,7 @@ export {
 
 export type LingopClientDataProviderProps = CreateLingoDataClientOptions & {
   children: ReactNode;
+  HancharGloss?: LingopClientDataContextType["HancharGloss"];
   /**
    * Consumers determine this from their own site/account policy. Lingop
    * defaults to device/browser-only speech and does not infer subscriptions or hosts.
@@ -45,6 +46,7 @@ export type LingopClientDataProviderProps = CreateLingoDataClientOptions & {
  * client, including its in-memory annotation and translation caches.
  */
 export function LingopClientDataProvider({
+  HancharGloss,
   apiVoiceAccessProfile = "NONE",
   recordedVoices,
   billingApiBaseUrl = "https://camplingo.com",
@@ -84,6 +86,7 @@ export function LingopClientDataProvider({
 
   const value = useMemo<LingopClientDataContextType>(() => {
     return {
+      HancharGloss,
       apiVoiceAccessProfile,
       recordedVoices,
       lingopClient,
@@ -91,7 +94,7 @@ export function LingopClientDataProvider({
       backendTarget,
       useStagingBackend,
     };
-  }, [apiVoiceAccessProfile, recordedVoices, lingopClient, supabaseClient, backendTarget, useStagingBackend]);
+  }, [HancharGloss, apiVoiceAccessProfile, recordedVoices, lingopClient, supabaseClient, backendTarget, useStagingBackend]);
 
   return (
     <LingopClientDataContext.Provider value={value}>

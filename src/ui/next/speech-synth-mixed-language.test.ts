@@ -58,6 +58,35 @@ describe("shared mixed-language TTS playback", () => {
     expect(loading).toEqual([true, false, true, false, true, false, false]);
   });
 
+  it("reports one start per tagged passage, without text or untagged previews", async () => {
+    vi.resetModules();
+    browser();
+    const { speak, subscribeToSpeechPlayback } = await import("./speech-synth-tts.js");
+    const events = vi.fn();
+    const stopBroken = subscribeToSpeechPlayback(() => { throw new Error("observer failed"); });
+    const stop = subscribeToSpeechPlayback(events);
+    const request = { text: "Say 人, meaning person.", lang: "en", embeddedLang: "ja", apiVoiceAccessProfile: "NONE" } as const;
+    const playbackSource = { surface: "translation", sourceLang: "ja", targetLang: "en", text: "private" } as const;
+    try {
+      await speak(request);
+      await speak({ ...request, playbackSource, signal: AbortSignal.abort() });
+      expect(events).not.toHaveBeenCalled();
+      await speak({ ...request, playbackSource });
+      const tags = { lang: "en", surface: "translation", sourceLang: "ja", targetLang: "en" };
+      expect(events.mock.calls).toEqual([
+        [{ ...tags, phase: "requested" }], [{ ...tags, phase: "started" }],
+      ]);
+      await speak({ ...request, ref: { file: "WORDS" } });
+      expect(events).toHaveBeenLastCalledWith({ lang: "en", surface: "word", phase: "started" });
+      stop();
+      await speak({ ...request, playbackSource });
+      expect(events).toHaveBeenCalledTimes(4);
+    } finally {
+      stop();
+      stopBroken();
+    }
+  });
+
   it("uses the embedded voice override without changing the English voice or saved preference", async () => {
     vi.resetModules();
     const { spoken } = browser();

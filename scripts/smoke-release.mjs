@@ -26,11 +26,18 @@ try {
   };
   assertPaths(pkg.exports);
   assertPaths(pkg.bin);
+  // Only the English morphology module can be dropped behind the dynamic import.
+  const morphology = join(installed, "dist/core/morphology/package.json");
+  assert.equal(JSON.parse(readFileSync(morphology, "utf8")).sideEffects, false);
   console.log(npm(["run", "update:lingop", "--", "--help"]));
   execFileSync(process.execPath, ["--input-type=module", "-e", `
     import assert from "node:assert/strict";
     import { prepareGlossEmoji, renderGlossEmojiHTML } from "lingop/ui";
-    import { GlossEmoji, FocusCalendar } from "lingop/ui/next";
+    import { GlossEmoji, FocusCalendar, subscribeToSpeechPlayback } from "lingop/ui/next";
+    import { getMorphemeStringsForEnWord, TranslationInputTooLongError } from "lingop/core";
+    assert.equal(typeof subscribeToSpeechPlayback(() => {}), "function");
+    assert.equal(getMorphemeStringsForEnWord("cats").noun, "cat");
+    assert.equal(new TranslationInputTooLongError().code, "TRANSLATION_INPUT_TOO_LONG");
     import { useFocusCalendar } from "lingop/ui/next/calendar";
     import { createCalendarFormatter, calendarDefaults, getCalendarTitleGuide } from "lingop/calendar";
     assert.equal(typeof FocusCalendar, "function");

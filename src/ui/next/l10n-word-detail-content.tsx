@@ -28,7 +28,7 @@ import {
   getHancharComponentLayout,
   shouldUseHancharCompositionGlyph,
 } from "./hanchar-component-display.js";
-import { useLingopClientData } from "./lingop-client-data-provider.js";
+import { useLingopClientData, useOptionalLingopClientData } from "./lingop-client-data-provider.js";
 import type { L10nWordDetailData } from "./l10n-word-detail-types.js";
 import {
   DEFAULT_WORD_DETAIL_CHARACTER_TAB,
@@ -379,7 +379,7 @@ export function L10nWordDetailContent({
         </div>
         {images}
         {resolutionStatus === "LOADING" && (
-          <span className="lingop-word-detail__spinner" aria-label="Loading" />
+          <span className="lingop-word-detail__spinner" aria-label={OAT("Loading")} />
         )}
         {resolutionStatus === "FAILED" && (
           <div className="lingop-word-detail__error" role="alert">
@@ -527,7 +527,7 @@ export function L10nWordDetailContent({
       {/* Without a streak provider, details remain useful and the mutation UI is omitted. */}
       {canSetWordStreak && (
         <div className="lingop-word-detail__actions">
-          <span className="lingop-word-detail__streak" aria-label="Word streak">
+          <span className="lingop-word-detail__streak" aria-label={OAT("Word streak")}>
             <GraduationCapIcon />
             {wordStreak ?? 0}
           </span>
@@ -577,7 +577,7 @@ function HancharComponentsBody({
     return (
       <span
         className="lingop-word-detail__spinner"
-        aria-label="Loading character components"
+        aria-label={OAT("Loading character components")}
       />
     );
   }
@@ -752,6 +752,7 @@ function HancharComponentItem({
   wordReading: string | null;
   path: string;
 }) {
+  const HancharGloss = useOptionalLingopClientData()?.HancharGloss;
   const [expanded, setExpanded] = useState(false);
   const readingValues = getHancharReadings(component.readings, wordLang);
   const reading = formatHancharReadings(component.readings, wordLang);
@@ -807,7 +808,9 @@ function HancharComponentItem({
         )}
         {component.enGloss && (
           <span className="lingop-word-detail__component-gloss">
-            {component.enGloss}
+            {HancharGloss
+              ? <HancharGloss literal={component.literal} enGloss={component.enGloss} />
+              : component.enGloss}
           </span>
         )}
       </span>

@@ -37,6 +37,13 @@ describe("language utilities", () => {
     expect(getLangName("cmn-hant", "en")).toBe("Mandarin (Traditional Chinese)");
   });
 
+  it("provides translated picker labels without consumer overrides", () => {
+    expect(getLangName("arz", "cmn-hant")).toBe("埃及阿拉伯語");
+    expect(getLangName("arz", "es")).toBe("árabe egipcio");
+    expect(getLangName("mk", "es")).toBe("macedonio");
+    expect(getLangName("ta", "es")).toBe("tamil");
+  });
+
   it("names Vietnamese in each interface and keeps its native spelling", () => {
     const labels = {
       en: "Vietnamese", vi: "Tiếng Việt", ja: "ベトナム語", es: "vietnamita", fr: "vietnamien",

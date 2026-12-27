@@ -77,7 +77,7 @@ export function AnchoredPopover({
 }: AnchoredPopoverProps): ReactNode {
   const floatingId = useId();
   const arrowRef = useRef<SVGSVGElement>(null);
-  const { context, floatingStyles, isPositioned, middlewareData, refs } =
+  const { context, floatingStyles, isPositioned, middlewareData, refs, update } =
     useFloating({
       middleware: [
         floatingOffset(offset),
@@ -116,6 +116,12 @@ export function AnchoredPopover({
     // reference in sync as the consumer's anchor changes.
     refs.setReference(anchor);
   }, [anchor, refs]);
+
+  // Reopening during the exit transition can reuse the same anchor without
+  // remounting the floating element or triggering autoUpdate.
+  useEffect(() => {
+    if (open && anchor) update();
+  }, [open, anchor, update]);
 
   // The anchor can live deep inside a consumer-owned component, so it cannot
   // receive Floating UI's React prop getter directly. Keep the essential ARIA

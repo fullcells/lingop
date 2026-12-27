@@ -11,7 +11,7 @@ export { wordFormKey } from "./word-form-key.js";
 export * from "./language/index.js";
 export * from "./lingo-data-client.js";
 export * from "./misc.js";
-export * from "./morphologize-en-word.js";
+export * from "./morphology/morphologize-en-word.js";
 export * from "./sb-words.js";
 export * from "./supabase.js";
 export * from "./translation/index.js";

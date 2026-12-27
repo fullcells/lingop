@@ -131,7 +131,7 @@ const LOCALSTORE_PREF_SHOW_GLOSS_EMOJI = "UI_PREF_SHOW_GLOSS_EMOJI";
 const LOCALSTORE_PREF_SHOW_GLOSS_TEXT = "UI_PREF_SHOW_GLOSS_TEXT";
 
 function readStorage(key: string): string | null {
-  if (typeof window === "undefined" || !window.localStorage) return null;
+  if (typeof window === "undefined") return null;
   try {
     return window.localStorage.getItem(key);
   } catch {
@@ -140,7 +140,7 @@ function readStorage(key: string): string | null {
 }
 
 function writeStorage(key: string, value: string): void {
-  if (typeof window === "undefined" || !window.localStorage) return;
+  if (typeof window === "undefined") return;
   try {
     window.localStorage.setItem(key, value);
   } catch {

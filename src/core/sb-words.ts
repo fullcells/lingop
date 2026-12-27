@@ -1,7 +1,7 @@
 import type { BackendTarget } from "./backend-api.js";
 import { generateEmoji, type SupabaseEmojiClient } from "./emojify.js";
 import { ilike } from "./misc.js";
-import { asSupabaseRuntimeClient, type SupabaseClientLike } from "./supabase.js";
+import { asSupabaseRuntimeClient, type SupabaseClientLike, type SupabaseRuntimeClient } from "./supabase.js";
 import type { OneWayWordExplicitations } from "./word-explicitations.js";
 import { getBEApiBaseUrl } from "./backend-api.js";
 
@@ -34,9 +34,15 @@ let nonCoreWordsPromise: Promise<SBWordRow2[]> | undefined;
 let sbWordsCache: SBWordRow2[] = [];
 const sbWordsCacheLoadedLangDirs: Set<string> = new Set();
 const inflightFetchesForSbWordsByLangDir: Record<string, Promise<SBWordRow2[]>> = {};
-let requestedWordsCache = new WeakMap<object, Map<string, { expires: number; rows: Promise<SBWordRow2[]> }>>();
+type CachedWords = { expires: number; rows: Promise<SBWordRow2[]> };
+type GlossBatch = { words: string[]; rows: Promise<SBWordRow2[]> };
+type GlossReads = { batches: Map<string, GlossBatch>; cache: Map<string, CachedWords> };
+const WORD_CACHE_TTL = 5 * 60_000;
+let requestedWordsCache = new WeakMap<object, Map<string, CachedWords>>();
+let glossReads = new WeakMap<object, GlossReads>();
 
 export function clearSBWordsCache(): void {
+  glossReads = new WeakMap();
   requestedWordsCache = new WeakMap();
   nonCoreWordsPromise = undefined;
   sbWordsCache = [];
@@ -63,33 +69,83 @@ export async function getSBWordsForWords(
   const cached = cache.get(key);
   if (cached && cached.expires > Date.now()) return cached.rows;
 
-  const rows = (async () => {
-    const result: SBWordRow2[] = [];
-    for (let start = 0; start < requested.length; start += 50) {
-      const batch = requested.slice(start, start + 50);
-      const wanted = new Set(batch);
-      // Literal, case-insensitive candidates; the final JS check preserves the
-      // title resolver's trim/lowercase matching, including stored whitespace.
-      const pattern = batch.map(word => word ? word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') : '^\\s*$').join('|');
-      for (let offset = 0; ; offset += SB_WORDS_BATCH_SIZE) {
-        const { data, error } = await client.from('words2').select(SB_WORDS_COLUMNS)
-          .eq('word_lang', word_lang).eq('gloss_lang', gloss_lang)
-          .in('is_core', [true, false]).filter('word', 'imatch', pattern)
-          .order('id', { ascending: true }).range(offset, offset + SB_WORDS_BATCH_SIZE - 1);
-        if (error) throw error;
-        const page = data ?? [];
-        result.push(...page.filter(isSBWordRow2).filter(row => wanted.has(row.word.trim().toLocaleLowerCase())));
-        if (page.length < SB_WORDS_BATCH_SIZE) break;
-      }
-    }
-    return result;
-  })();
+  const rows = readRequestedWords(client, word_lang, gloss_lang, requested, false);
   // Bound memory per client, share concurrent requests, and allow failed reads to retry.
   if (cache.size >= 100) cache.delete(cache.keys().next().value!);
-  const entry = { expires: Date.now() + 5 * 60_000, rows };
+  const entry = { expires: Date.now() + WORD_CACHE_TTL, rows };
   cache.set(key, entry);
   try { return await rows; }
   catch (error) { if (cache.get(key) === entry) cache.delete(key); throw error; }
+}
+
+async function readRequestedWords(
+  client: SupabaseRuntimeClient,
+  word_lang: string,
+  gloss_lang: string,
+  requested: readonly string[],
+  exact: boolean,
+): Promise<SBWordRow2[]> {
+  const result: SBWordRow2[] = [];
+  for (let start = 0; start < requested.length; start += 50) {
+    const batch = requested.slice(start, start + 50);
+    const wanted = new Set(batch);
+    // Literal, case-insensitive candidates; the final JS check preserves the
+    // title resolver's trim/lowercase matching, including stored whitespace.
+    const pattern = batch.map(word => word ? word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') : '^\\s*$').join('|');
+    for (let offset = 0; ; offset += SB_WORDS_BATCH_SIZE) {
+      const { data, error } = await client.from('words2').select(SB_WORDS_COLUMNS)
+        .eq('word_lang', word_lang).eq('gloss_lang', gloss_lang)
+        .in('is_core', [true, false]).filter('word', 'imatch', exact ? '^(?:' + pattern + ')$' : pattern)
+        .order('id', { ascending: true }).range(offset, offset + SB_WORDS_BATCH_SIZE - 1);
+      if (error) throw error;
+      const page = data ?? [];
+      result.push(...page.filter(isSBWordRow2).filter(row => wanted.has(exact ? row.word.toLowerCase() : row.word.trim().toLocaleLowerCase())));
+      if (page.length < SB_WORDS_BATCH_SIZE) break;
+    }
+  }
+  return result;
+}
+
+// Group this turn's saved-only reads by language pair. Cache by word so a
+// later request for a subset shares the same in-flight or completed lookup.
+function glossCandidates(
+  source: string, target: string, word: string, supabaseClient?: SupabaseSBWordsClient,
+): Promise<SBWordRow2[]> {
+  const client = asSupabaseRuntimeClient(supabaseClient);
+  if (!client) return Promise.resolve([]);
+  let state = glossReads.get(client);
+  if (!state) {
+    state = { batches: new Map(), cache: new Map() };
+    glossReads.set(client, state);
+  }
+  const { batches, cache } = state;
+  const direction = langDirKey(source, target);
+  const normalized = word.toLowerCase();
+  const key = JSON.stringify([source, target, normalized]);
+  const cached = cache.get(key);
+  if (cached && cached.expires > Date.now()) return cached.rows;
+
+  let batch = batches.get(direction);
+  if (!batch) {
+    const words: string[] = [];
+    const rows = Promise.resolve().then(() => {
+      batches.delete(direction);
+      return readRequestedWords(client, source, target, words, true);
+    });
+    batch = { words, rows };
+    batches.set(direction, batch);
+  }
+  batch.words.push(normalized);
+  // The full dictionary returned non-core rows first, then core, in id order.
+  // Preserve this tie-break within each verification and casing priority.
+  const rows = batch.rows.then(candidates => candidates
+    .filter(row => ilike(row.word, word))
+    .sort((a, b) => Number(a.is_core) - Number(b.is_core) || a.id - b.id));
+  const entry = { rows, expires: Date.now() + WORD_CACHE_TTL };
+  if (cache.size >= 512) cache.delete(cache.keys().next().value!);
+  cache.set(key, entry);
+  rows.catch(() => { if (cache.get(key) === entry) cache.delete(key); });
+  return rows;
 }
 
 function langDirKey(word_lang: string, gloss_lang: string): string {
@@ -261,6 +317,12 @@ export async function refreshCoreSBWordsCache(
 ): Promise<void> {
   const langDir: string = langDirKey(word_lang, gloss_lang);
 
+  const client = asSupabaseRuntimeClient(supabaseClient);
+  if (client) {
+    glossReads.delete(client);
+    requestedWordsCache.delete(client);
+  }
+
   // 1. Remove stale core entries for this langDir
   sbWordsCache = sbWordsCache.filter(
     (r) => !(r.word_lang == word_lang && r.gloss_lang == gloss_lang && r.is_core),
@@ -321,6 +383,9 @@ export async function fetchAndGenGloss(
   // -- ESL YUE-Speakers: brother → 哥哥 / 弟弟 | they → 佢 / 佢哋
   // - ii. When NonEn-Explicitations Exists: Show it. Show it emojified. (Combos with [i])
   // -- ESL YUE-Speakers: he → 佢 [♂]
+  // Overlap the saved lookup with the special-sense read. A match in the
+  // latter takes priority, and only the foreground path may generate a gloss.
+  void glossCandidates(source_lang, target_lang, source_word, supabaseClient).catch(() => {});
   const oneWayWordExplicitations: OneWayWordExplicitations =
     await getOneWayWordExplicitations({
       source_lang,
@@ -408,14 +473,7 @@ export async function directlyFetchAndGenSBWord(
   };
 
   // 0. Normal Direction Attempt
-  const sbWordRows_normDir: SBWordRow2[] = await getSBWordsForLangDir(
-    source_lang,
-    target_lang,
-    { supabaseClient },
-  );
-  const cacheMatches_normDir: SBWordRow2[] = sbWordRows_normDir.filter((r) =>
-    ilike(source_word, r.word),
-  );
+  const cacheMatches_normDir = await glossCandidates(source_lang, target_lang, source_word, supabaseClient);
   if (cacheMatches_normDir.length) {
     // - Note: Future: May handle things differently when sourceLangIsEN vs when targetLangIsEN.
     // RETURN NormDir Row if available.
@@ -472,6 +530,9 @@ export async function directlyFetchAndGenSBWord(
   const data = await res.json();
   const sbWordRow: SBWordRow2 | null = isSBWordRow2(data) ? data : null;
   if (!sbWordRow) return null;
+
+  // Replace a cached saved-only miss with the successfully generated word.
+  cacheMatches_normDir.push(sbWordRow);
 
   // 3. Upsert Locally
   sbWordsCache = [

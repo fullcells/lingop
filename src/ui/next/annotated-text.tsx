@@ -835,12 +835,7 @@ function TokenGlossView({
       getEffectiveHintStreak(lang, userWordStreaks?.[lang], morpheme, wordFormHintMode) < WORD_STREAK_LIMIT_FOR_AUTO_HINT
     );
   });
-  const shouldFetchEmoji =
-    !!enGloss &&
-    !(
-      (showGlossEmoji === "NEVER" || showGlossEmoji === "ON_HINT") &&
-      !l10nWordDetailHandler
-    );
+  const shouldFetchEmoji = !!enGloss && isVisible(showGlossEmoji, !!l10nWordDetailHandler);
   const isLoadingEmoji = shouldFetchEmoji && resolvedEmoji === undefined;
 
   // GlossTextTipLang
@@ -1206,12 +1201,8 @@ function LoadedAnnotatedTextViewComponent({
     supabaseClient ? { supabaseClient } : {},
   );
   const emojiGlosses = useMemo(() => {
-    const shouldResolveEmojis = !(
-      (resolvedShowGlossEmoji === "NEVER" ||
-        resolvedShowGlossEmoji === "ON_HINT") &&
-      !activeWordDetailHandler
-    );
-    if (!shouldResolveEmojis) return [];
+    // Word details can enable hints, but must respect an explicit NEVER.
+    if (!isVisible(resolvedShowGlossEmoji, !!activeWordDetailHandler)) return [];
     return [...new Set(
       linearizedAText.tokens
         .map((token) =>

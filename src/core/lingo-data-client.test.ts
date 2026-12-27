@@ -459,7 +459,7 @@ describe("createLingoDataClient", () => {
       targetLangIsA: false,
     });
 
-    expect(select).toHaveBeenCalledTimes(2);
+    expect(select).toHaveBeenCalledTimes(1);
   });
 
   it("reuses its owned Supabase client for word exposure methods", async () => {
@@ -756,6 +756,29 @@ describe("createLingoDataClient", () => {
       }),
     ).resolves.toBe(await firstRequest);
     expect(fetchImpl).toHaveBeenCalledTimes(1);
+  });
+
+  it("propagates a safe 413 through the shared transient cache and permits retry", async () => {
+    const response = new Response("private text", { status: 413 });
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    const fetchImpl = vi.fn(async () => Response.json({ target_text: "tea", translator: "test" }))
+      .mockResolvedValueOnce(response);
+    vi.stubGlobal("fetch", fetchImpl);
+    const input = { sourceLang: "fr", sourceText: "thé", targetLang: "en" };
+    const client = createLingoDataClient();
+    try {
+      const first = client.createTransientTranslation(input);
+      expect(client.createTransientTranslation(input)).toBe(first);
+      await expect(first).rejects.toMatchObject({
+        code: "TRANSLATION_INPUT_TOO_LONG", message: "Translation input too long.",
+      });
+      expect(response.bodyUsed).toBe(false);
+      expect(log).not.toHaveBeenCalled();
+      await expect(client.createTransientTranslation(input)).resolves.toMatchObject({ text: "tea" });
+      expect(fetchImpl).toHaveBeenCalledTimes(2);
+    } finally {
+      log.mockRestore();
+    }
   });
 
   it("retries failed translations and keeps successful results local to each client", async () => {

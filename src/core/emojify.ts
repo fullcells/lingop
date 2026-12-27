@@ -1,17 +1,17 @@
 // 20250904: Elements of this FE emojify are shared with the BE API english-words-to-emoji. FE emojify (originally a port from CampLingo) here has been updated to use MorphologizeEnWords as opposed to the deprecated 'lemmatizeEnglishWord'. no_emoji_words/study_word/study_lang should be abstracted to a higher 'display-oriented' level.
 // 20251015: NOTE: This version is the most up-to-date version of 'emoji.ts'. (BE API english-words-to-emoji - should be updated to this one)
 
-import type { MorphemeStringsByPos } from "./morphologize-en-word.js";
+import type { MorphemeStringsByPos } from "./morphology/morphologize-en-word.js";
 import { ilike } from "./misc.js";
 import { asSupabaseRuntimeClient, type SupabaseClientLike } from "./supabase.js";
 
 // The English lemmatizer carries a 1.3 MB word list, so it is loaded only when emoji are
 // generated. Modules that just render emoji (e.g. AnnotatedTextView) then stay small.
-type EnglishMorphology = typeof import("./morphologize-en-word.js");
+type EnglishMorphology = typeof import("./morphology/morphologize-en-word.js");
 let englishMorphology: EnglishMorphology | undefined;
 let englishMorphologyLoading: Promise<EnglishMorphology> | undefined;
 function loadEnglishMorphology(): Promise<EnglishMorphology> {
-  englishMorphologyLoading ??= import("./morphologize-en-word.js").then(
+  englishMorphologyLoading ??= import("./morphology/morphologize-en-word.js").then(
     (module) => (englishMorphology = module),
     (error: unknown) => {
       englishMorphologyLoading = undefined;

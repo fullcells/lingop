@@ -341,7 +341,7 @@ const WordChip = memo(function WordChip({
   if (wordStreakCount >= WORD_STREAKS_MASTERY_THRESHOLD) {
     learningState = "MASTERED";
   }
-  const wordStreakPrint = grouped ? String(wordStreakCount) : String(Math.min(99, wordStreakCount)).padStart(2, "0");
+  const wordStreakPrint = String(wordStreakCount);
 
   return (
     <span className="lingop-word-chip">

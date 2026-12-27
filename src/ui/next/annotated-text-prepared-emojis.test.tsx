@@ -1,6 +1,9 @@
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
+import { act, create, type ReactTestRenderer } from "react-test-renderer";
+import { LingopClientDataContext } from "../../react/lingop-client-data-context.js";
+import { createLingoDataClient } from "../../core/lingo-data-client.js";
 import { AnnotatedTextView } from "./annotated-text.js";
 import type { AnnotatedText } from "../../core/annotation/types.js";
 
@@ -67,4 +70,30 @@ it.each([false, true])("rotates only the compass in a prepared gloss (monochrome
   );
   expect(markup).toMatch(/transform:rotate\(-45deg\)">🧭\uFE0F?<\/span>/u);
   expect(markup.match(/rotate\(-45deg\)/g)).toHaveLength(1);
+});
+
+it("skips emoji lookups with Word help enabled until hints are allowed", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const client = createLingoDataClient();
+  const generate = vi.spyOn(client, "generateEmojis").mockResolvedValue({ umbrella: "🌂", red: null });
+  const wordHelp = vi.fn();
+  const view = (emoji: "ON_HINT" | "NEVER") => (
+    <LingopClientDataContext.Provider value={{
+      lingopClient: client, supabaseClient: undefined, useStagingBackend: false, apiVoiceAccessProfile: "NONE",
+    }}>
+      <AnnotatedTextView annotatedText={annotation} showGlossEmoji={emoji} showGlossText="NEVER"
+        enableWordStreaks={false} l10nWordDetailHandler={wordHelp} />
+    </LingopClientDataContext.Provider>
+  );
+  let tree: ReactTestRenderer;
+  try {
+    await act(async () => { tree = create(view("NEVER")); });
+    expect(generate).not.toHaveBeenCalled();
+    await act(async () => tree.update(view("ON_HINT")));
+    expect(generate).toHaveBeenCalledExactlyOnceWith(["umbrella", "red"]);
+  } finally {
+    await act(async () => tree?.unmount());
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  }
 });
