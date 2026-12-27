@@ -4,8 +4,8 @@ import {
   selectedEnglishReading, SpellingSystemsByLang,
   type EnglishSpellingPreferences, type SpellingSystem,
 } from "../core/language/index.js";
-import type { CalendarDisplay, CalendarFormat } from "./format.js";
-import { calendarWords, supportsCalendarWords } from "./words/index.js";
+import { calendarCapabilities, type CalendarDisplay, type CalendarFormat } from "./format.js";
+import { calendarWords } from "./words/index.js";
 import { clockParts, type DateWords } from "./words/numbers.js";
 import { japaneseDate, japaneseTime, japaneseWeekday } from "./words/japaneseGuide.js";
 import { thaiCalendarReading } from "./words/thaiGuide.js";
@@ -107,7 +107,7 @@ const titleSounds: Record<string, Record<string, string>> = {
 };
 
 export async function getCalendarTitleGuide(lang: string, title: string): Promise<Guide | undefined> {
-  if (!supportsCalendarWords(lang)) return;
+  if (!calendarCapabilities(lang).guides) return;
   const sounds = titleSounds[lang];
   const tokens = sounds
     ? [{ text: title, isWord: 1, phoneticToken: phoneticParts(title, sounds) }]
@@ -149,7 +149,9 @@ export async function getCalendarGuides(
   reuse?: Pick<CalendarGuides, "date" | "weekday">,
 ): Promise<CalendarGuides> {
   const hourCycle = display.timeParts.some(p => p.type === "dayPeriod") ? "h12" : "h23";
-  const words = display.words ?? calendarWords(lang, now, { ...settings, inWords: false, hourCycle }, display.monthName);
+  const words = calendarCapabilities(lang).guides
+    ? display.words ?? calendarWords(lang, now, { ...settings, inWords: false, hourCycle }, display.monthName)
+    : undefined;
   if (!words) {
     const plain = (text: string) => guide(lang, text, [{ text, isWord: 0 }]);
     return { date: plain(display.date), time: plain(display.time), weekday: plain(display.weekday) };

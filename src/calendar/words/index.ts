@@ -22,7 +22,7 @@ const readings: Readings = { ...eastAsian, ...european, ...southAsian, ...otherR
 
 // Spoken Japanese and several other languages use day periods even when their
 // standard digital displays use a 24-hour clock. Explicit hour choices win.
-const default24 = new Set(["de", "fr", "lb", "uz", "kk", "mk", "th"]);
+const default24 = new Set(["de", "fr", "lb", "uz", "kk", "mk", "th", "vi"]);
 
 export const calendarWordLanguages: readonly string[] = Object.freeze(Object.keys(readings));
 

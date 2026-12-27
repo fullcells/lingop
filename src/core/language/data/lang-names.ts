@@ -352,6 +352,19 @@ export const LANGSNAMES: LangNamesByCode = {
       "cmn-hant": "道本語",
       "cmn-pinyin": "dàoběnyǔ"
    },
+   "vi": {
+      "en": "Vietnamese",
+      "es": "vietnamita",
+      "fr": "vietnamien",
+      "de": "Vietnamesisch",
+      "ko": "베트남어",
+      "ja": "ベトナム語",
+      "ja-hiragana": "べとなむご",
+      "yue": "越南文",
+      "yue-jyutping": "jyut6 naam4 man4",
+      "cmn-hant": "越南語",
+      "cmn-pinyin": "yuènányǔ"
+   },
    "wuu": {
       "en": "Shanghainese",
       "es": "shanghainés",

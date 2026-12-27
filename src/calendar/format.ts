@@ -138,7 +138,8 @@ function createNumericFormatter(lang: string, settings: CalendarFormat) {
 
 export function calendarCapabilities(lang: string) {
   const supported = supportsCalendarWords(lang);
-  return { inWords: supported, guides: supported };
+  // Vietnamese spelling already marks tones, including in calendar words.
+  return { inWords: supported, guides: supported && lang !== "vi" };
 }
 
 export type CalendarDisplay = ReturnType<ReturnType<typeof createCalendarFormatter>>;

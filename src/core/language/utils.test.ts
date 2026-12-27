@@ -37,6 +37,15 @@ describe("language utilities", () => {
     expect(getLangName("cmn-hant", "en")).toBe("Mandarin (Traditional Chinese)");
   });
 
+  it("names Vietnamese in each interface and keeps its native spelling", () => {
+    const labels = {
+      en: "Vietnamese", vi: "Tiếng Việt", ja: "ベトナム語", es: "vietnamita", fr: "vietnamien",
+      de: "Vietnamesisch", ko: "베트남어", yue: "越南文", "cmn-hant": "越南語",
+    };
+    for (const [gui, name] of Object.entries(labels)) expect(getLangName("vi", gui)).toBe(name);
+    expect(doesLangMainScriptHaveReadingGuide("vi")).toBe(false);
+  });
+
   it("looks up scripts and word spacing", () => {
     expect(getLangScript(" thai ")?.font_label).toBe("Noto Sans Thai Looped");
     expect(langScriptsDict.Thai?.is_word_spaced).toBe(false);

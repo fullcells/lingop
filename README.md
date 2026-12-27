@@ -569,8 +569,10 @@ The clock uses local time after hydration. The dialog loads on demand, and
 minute changes reuse the current day's readings. For custom renderers,
 `lingop/calendar` provides `createCalendarFormatter`, `calendarDefaults`,
 `getCalendarGuides`, `getCalendarTitleGuide` and `calendarCapabilities`.
-`calendarWordLanguages` lists languages with spoken forms and pronunciation
-guides. Other languages retain the numeric display and speech controls.
+`calendarWordLanguages` lists languages with dates and times in words.
+Check `calendarCapabilities(lang).guides` separately before offering phonetic
+guides. Vietnamese uses its regular spelling and tone marks in both clock
+formats. Languages outside this list retain the numeric display and speech controls.
 `calendarTranslations` contains reviewed calendar labels. OAT preflight
 discovers the shared labels and the annotated title automatically.
 

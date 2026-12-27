@@ -85,7 +85,7 @@ test("unregistered languages keep numeric dates and time even with saved word mo
 
 test("structured date fields keep counters and spoken order independent of print order", () => {
   for (const lang of calendarWordLanguages) {
-    assert.deepEqual(calendarCapabilities(lang), { inWords: true, guides: true }, lang);
+    assert.deepEqual(calendarCapabilities(lang), { inWords: true, guides: lang !== "vi" }, lang);
     for (const year of [true, false]) {
       const printed = createCalendarFormatter(lang, { ...calendarDefaults, year })(local);
       const { words } = createCalendarFormatter(lang, { ...inWords, year })(local);
@@ -98,6 +98,33 @@ test("structured date fields keep counters and spoken order independent of print
       if (lang === "ta") assert.equal(fields[0].type, "day");
       if (lang === "ja") assert.equal(fields.at(-1)?.text, "20日");
       if (lang === "yue") assert.equal(fields.at(-1)?.text, "20號");
+    }
+  }
+});
+
+test("Vietnamese keeps tones and day periods in the text without phonetic guides", async () => {
+  assert.ok(calendarWordLanguages.includes("vi"));
+  const title = calendarTranslations.vi!["Date & Time"]!;
+  assert.equal(title, "Ngày và giờ");
+  assert.equal(await getCalendarTitleGuide("vi", title), undefined);
+  const now = new Date(2026, 8, 21, 14, 15);
+  const format = createCalendarFormatter("vi", inWords);
+  assert.equal(format(now).date, "ngày hai mươi mốt tháng chín năm hai nghìn không trăm hai mươi sáu");
+  assert.equal(format(now).time, "mười bốn giờ mười lăm phút");
+  assert.equal(format(new Date(2005, 0, 1)).date, "ngày một tháng một năm hai nghìn không trăm linh năm");
+  assert.equal(format(new Date(2000, 10, 11)).date, "ngày mười một tháng mười một năm hai nghìn");
+  const twelve = createCalendarFormatter("vi", { ...inWords, year: false, hourCycle: "h12" });
+  assert.equal(twelve(now).date, "ngày hai mươi mốt tháng chín");
+  assert.equal(twelve(now).spokenTime, "hai giờ mười lăm phút chiều");
+  assert.equal(twelve(new Date(2026, 0, 1)).spokenTime, "mười hai giờ đêm");
+  assert.equal(twelve(new Date(2026, 0, 1, 12, 5)).spokenTime, "mười hai giờ năm phút trưa");
+  for (const settings of [calendarDefaults, inWords]) {
+    const display = createCalendarFormatter("vi", settings)(now);
+    const guides = await getCalendarGuides("vi", now, settings, display);
+    for (const part of ["time", "date", "weekday"] as const) {
+      assert.equal(guides[part].annotatedText.lang_text, display[part]);
+      assert.equal(guides[part].annotatedText.containsPhonetics, false);
+      assert.equal(guides[part].preparedSpelling, undefined);
     }
   }
 });
@@ -163,6 +190,7 @@ async function readings(lang: string, date: Date, settings = inWords, system = S
 
 test("title guides preserve each translated label and cover its words", async () => {
   for (const lang of calendarWordLanguages) {
+    if (!calendarCapabilities(lang).guides) continue;
     const title = lang === "en" ? "Date & Time"
       : calendarTranslations[lang]!["Date & Time"]!;
     const guide = await getCalendarTitleGuide(lang, title);
@@ -238,8 +266,9 @@ test("digital guides stay with the printed period and hour when idiomatic speech
   assert.deepEqual(chinese.time.preparedSpelling?.tokens[0].map(p => [p.chars, p.spelling]), [["下", "xià"], ["午", "wǔ"]]);
 });
 
-test("phonetic guides cover all three readings for every focus language in both modes", async () => {
+test("languages with phonetic guides cover all three readings in both modes", async () => {
   for (const lang of calendarWordLanguages) {
+    if (!calendarCapabilities(lang).guides) continue;
     for (const settings of [calendarDefaults, inWords]) {
       for (let i = 0; i < 24; i++) {
         const date = new Date(2026, i % 12, i + 1, i, i * 5 % 60);

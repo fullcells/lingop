@@ -65,6 +65,29 @@ const spanishHours =
     " ",
   );
 
+const viDigits = "không một hai ba bốn năm sáu bảy tám chín".split(" ");
+function viNumber(n: number): string {
+  if (n < 10) return viDigits[n]!;
+  const tens = Math.floor(n / 10);
+  const unit = n % 10;
+  const last = unit === 5 ? "lăm" : unit === 1 && tens > 1 ? "mốt" : viDigits[unit]!;
+  return join(tens === 1 ? "mười" : viDigits[tens] + " mươi", unit && last);
+}
+
+function viYear(year: number) {
+  const thousands = Math.floor(year / 1000);
+  const hundreds = Math.floor(year / 100) % 10;
+  const rest = year % 100;
+  // Keep the zero hundreds in years such as 2005 and 2026.
+  return join(
+    "năm",
+    thousands && viNumber(thousands) + " nghìn",
+    (hundreds || (thousands && rest)) && viNumber(hundreds) + " trăm",
+    year >= 100 && rest > 0 && rest < 10 && "linh",
+    rest && viNumber(rest),
+  );
+}
+
 const thaiDigits = "ศูนย์ หนึ่ง สอง สาม สี่ ห้า หก เจ็ด แปด เก้า".split(" ");
 function th(n: number) {
   if (n < 10) return thaiDigits[n]!;
@@ -121,6 +144,17 @@ export const otherReadings: Readings = {
   },
   id: (f) => malayClock(f, false),
   ms: (f) => malayClock(f, true),
+  vi({ year, month, day, hour, localHour: h, minute, twelve }) {
+    const period = h === 0 || h >= 22 ? "đêm" : h < 12 ? "sáng" : h === 12 ? "trưa" : h < 18 ? "chiều" : "tối";
+    return {
+      ...dateWords({ day: "ngày " + viNumber(day), month: "tháng " + viNumber(month), year: year && viYear(year) }),
+      ...clock({
+        hour: viNumber(hour) + " giờ",
+        minute: minute && viNumber(minute) + " phút",
+        dayPeriod: twelve && period,
+      }),
+    };
+  },
   ha({ year, monthName, day, hour, minute, twelve, localHour: h }) {
     const period = h < 5 || h >= 20 ? "na dare" : h < 12 ? "na safe" : h < 16 ? "na rana" : "na yamma";
     const y = join(

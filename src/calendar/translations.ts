@@ -174,6 +174,9 @@ export const calendarTranslations: Readonly<Record<string, Readonly<Record<strin
   "el": {
     "Date & Time": "Ημερομηνία και ώρα"
   },
+  "vi": {
+    "Date & Time": "Ngày và giờ"
+  },
   "th": {
     "Date & Time": "วันที่และเวลา"
   },
