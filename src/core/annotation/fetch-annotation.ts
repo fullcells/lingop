@@ -7,8 +7,8 @@ import {
   type Localization,
 } from "../misc.js";
 import callAnnotate_storedForOwner, { type AnnotateFetch } from "./api-client.js";
-import { convertAnnotatedEntryToAText } from "./converters.js";
-import type { AnnotatedText, AnnotationEntry } from "./types.js";
+import { annotationColumns, convertAnnotatedEntryToAText } from "./converters.js";
+import type { AnnotatedText, AnnotationEntry, AnnotationStorageFormat } from "./types.js";
 import { getBEApiBaseUrl } from "../backend-api.js";
 import { asSupabaseRuntimeClient, type SupabaseClientLike } from "../supabase.js";
 
@@ -41,6 +41,7 @@ export type FetchAnnotationFetch = (
 ) => Promise<FetchAnnotationFetchResponse>;
 
 export type FetchAnnotationInput = {
+  annotationReadFormat?: AnnotationStorageFormat | undefined;
   localization: Localization;
   annotationsByLangNTextCache: AnnotationCacheRef;
   supabaseClient?: SupabaseAnnotationClient;
@@ -53,6 +54,7 @@ export type FetchAnnotationInput = {
 };
 
 type FetchAnnotationBatchItem = {
+  annotationReadFormat?: AnnotationStorageFormat | undefined;
   localization: Localization;
   annotationsByLangNTextCache: AnnotationCacheRef;
   supabaseClient?: SupabaseAnnotationClient | undefined;
@@ -169,31 +171,7 @@ async function processAnnotationBatch(
   batch: QueuedFetchAnnotationRequest[],
 ): Promise<void> {
   try {
-    const results = await fetchAnnotationsBatch({
-      items: batch.map(
-        ({
-          localization,
-          annotationsByLangNTextCache,
-          supabaseClient,
-          accessToken,
-          getAccessToken,
-          fetchImpl,
-          annotateFetchImpl,
-          backendTarget,
-          useStagingBackend,
-        }) => ({
-          localization,
-          annotationsByLangNTextCache,
-          supabaseClient,
-          accessToken,
-          getAccessToken,
-          fetchImpl,
-          annotateFetchImpl,
-          backendTarget,
-          useStagingBackend,
-        }),
-      ),
-    });
+    const results = await fetchAnnotationsBatch({ items: batch });
 
     batch.forEach((request, index) => {
       request.resolve(results[index] ?? null);
@@ -220,9 +198,7 @@ async function fetchAnnotationDataForState(
   for (let attempt = 1; attempt <= 3; attempt++) {
     const query = runtimeSupabaseClient
       .from("annotations")
-      .select(
-        "id, lang, lang_text, lang_tokens, lang_gloss, lang_phonetics_2, created_at, owner_id, ref",
-      )
+      .select(annotationColumns(state.annotationReadFormat))
       .eq("lang", state.lang)
       .eq("ref", JSON.stringify(state.ref))
       .eq("lang_text", state.text);
@@ -256,6 +232,7 @@ async function getAccessTokenForState(
 }
 
 export async function utilsFetchAnnotation({
+  annotationReadFormat,
   localization,
   annotationsByLangNTextCache,
   supabaseClient,
@@ -271,13 +248,14 @@ export async function utilsFetchAnnotation({
     return null;
   }
 
-  const key = JSON.stringify([getBEApiBaseUrl({ backendTarget, useStagingBackend }), keyFromLocalization(localization)]);
+  const key = JSON.stringify([getBEApiBaseUrl({ backendTarget, useStagingBackend }), annotationReadFormat ?? "legacy", keyFromLocalization(localization)]);
   const existingRequest = inflightFetchAnnotationRequests.get(key);
   if (existingRequest) return existingRequest;
 
   const fetchPromise = new Promise<AnnotatedText | null>((resolve, reject) => {
     queuedFetchAnnotationRequests.push({
       key,
+      annotationReadFormat,
       localization,
       annotationsByLangNTextCache,
       supabaseClient,
@@ -294,9 +272,8 @@ export async function utilsFetchAnnotation({
   });
 
   inflightFetchAnnotationRequests.set(key, fetchPromise);
-  fetchPromise.finally(() => {
-    inflightFetchAnnotationRequests.delete(key);
-  });
+  const clear = () => inflightFetchAnnotationRequests.delete(key);
+  void fetchPromise.then(clear, clear);
 
   return fetchPromise;
 }
@@ -467,8 +444,12 @@ export async function fetchAnnotationsBatch({
         }
         const fetchedAnnotationEntries = await fetchAnnotationDataForState(state);
         const fetchedAnnotatedTexts = fetchedAnnotationEntries
-          .map((entry) => convertAnnotatedEntryToAText(entry))
-          .filter((annotatedText): annotatedText is AnnotatedText => Boolean(annotatedText));
+          .map((entry) => convertAnnotatedEntryToAText(entry, state.annotationReadFormat));
+        if (fetchedAnnotatedTexts.some(item => item === null)) {
+          // An incompatible row is not a cache miss. Never regenerate over it.
+          state.failed = true;
+          return;
+        }
 
         state.output =
           fetchedAnnotatedTexts.find((annotatedText) =>
@@ -515,7 +496,7 @@ export async function fetchAnnotationsBatch({
 
   // E. Update cache with newly fetched/generated annotations.
   for (const state of states) {
-    if (!state.output || state.fromCache || !state.ref) continue;
+    if (!state.output || state.output.preview || state.fromCache || !state.ref) continue;
 
     state.annotationsByLangNTextCache.current[state.lang] ??= {};
     state.annotationsByLangNTextCache.current[state.lang]![state.text] ??= [];

@@ -46,6 +46,7 @@ export type LingopClientDataProviderProps = CreateLingoDataClientOptions & {
  * client, including its in-memory annotation and translation caches.
  */
 export function LingopClientDataProvider({
+  annotationReadFormat,
   HancharGloss,
   apiVoiceAccessProfile = "NONE",
   recordedVoices,
@@ -57,11 +58,12 @@ export function LingopClientDataProvider({
 }: LingopClientDataProviderProps) {
   const lingopClient = useMemo(
     () => createManagedLingoDataClient({
+      annotationReadFormat,
       ...(supabaseClient ? { supabaseClient } : {}),
       backendTarget,
       useStagingBackend,
     }),
-    [supabaseClient, backendTarget, useStagingBackend],
+    [supabaseClient, backendTarget, useStagingBackend, annotationReadFormat],
   );
   useEffect(() => lingopClient.startAuth(), [lingopClient]);
   useEffect(() => {
@@ -115,17 +117,19 @@ export function useLingopClientData(): LingopClientDataContextType {
 
 /** Internal bridge for UI props retained during provider migration. */
 export function useLingopClientDataOrCreate({
+  annotationReadFormat,
   supabaseClient,
   backendTarget,
   useStagingBackend,
 }: CreateLingoDataClientOptions = {}): LingoDataClient {
   const providedClientData = useOptionalLingopClientData();
   const hasExplicitConfiguration =
-    supabaseClient !== undefined || backendTarget !== undefined || useStagingBackend !== undefined;
+    annotationReadFormat !== undefined || supabaseClient !== undefined || backendTarget !== undefined || useStagingBackend !== undefined;
   const standaloneClient = useMemo(
     () =>
       hasExplicitConfiguration || !providedClientData
         ? createManagedLingoDataClient({
+            annotationReadFormat,
             ...(supabaseClient ? { supabaseClient } : {}),
             ...(backendTarget !== undefined ? { backendTarget } : {}),
             ...(useStagingBackend !== undefined ? { useStagingBackend } : {}),
@@ -133,6 +137,7 @@ export function useLingopClientDataOrCreate({
         : undefined,
     [
       hasExplicitConfiguration,
+      annotationReadFormat,
       providedClientData,
       supabaseClient,
       backendTarget,

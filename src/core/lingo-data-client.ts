@@ -3,7 +3,6 @@ import { getBEApiBaseUrl } from "./backend-api.js";
 import {
   contentRefFromLocalization,
   isJsonDeepEqual,
-  isReferenceDB,
   type Localization,
   type SourceContent,
 } from "./misc.js";
@@ -17,7 +16,7 @@ import {
   type FetchAnnotationFetch,
   type FetchAnnotationFetchResponse,
 } from "./annotation/fetch-annotation.js";
-import type { AnnotatedText, AnnotationEntry } from "./annotation/types.js";
+import type { AnnotatedText, AnnotationEntry, AnnotationStorageFormat } from "./annotation/types.js";
 import utilsFetchLocalization, {
   invalidateFetchLocalizationCache,
   type TranslationCacheRef,
@@ -63,7 +62,6 @@ import {
 import {
   asSupabaseRuntimeClient,
   type SupabaseClientLike,
-  type SupabaseQueryLike,
 } from "./supabase.js";
 import {
   addWORDExposureNow as addWORDExposureNowWithSupabase,
@@ -135,6 +133,7 @@ export type APIInputReAnnotate = {
 export type SupabaseLingoDataClient = SupabaseClientLike;
 
 export type CreateLingoDataClientOptions = {
+  annotationReadFormat?: AnnotationStorageFormat | undefined;
   supabaseClient?: SupabaseLingoDataClient;
   backendTarget?: BackendTarget | undefined;
   useStagingBackend?: boolean | undefined;
@@ -361,10 +360,6 @@ const enabledSubProdLookupRecent = new Map<
 >();
 const enabledSubProdLookupRecentMs = 5_000;
 
-function hasDbRefId(ref: Localization["sourceContent"]["ref"]): boolean {
-  return isReferenceDB(ref) && ref.db.id != null;
-}
-
 function errorMessage(error: unknown): string {
   if (error && typeof error === "object" && "message" in error) {
     const message = (error as { message?: unknown }).message;
@@ -462,15 +457,6 @@ async function resolveAccessToken({
   return session?.data.session?.access_token ?? null;
 }
 
-async function resolveSupabaseUserID({
-  supabaseClient,
-}: {
-  supabaseClient?: SupabaseLingoDataClient | undefined;
-}): Promise<string | null> {
-  const userResult = await asSupabaseRuntimeClient(supabaseClient)?.auth?.getUser?.();
-  return userResult?.data.user?.id ?? null;
-}
-
 function sourceContentFromTranslationRow(translation: TranslationRow): SourceContent {
   return {
     owner_id: translation.owner_id,
@@ -542,6 +528,7 @@ export function createLingoDataClient(options: CreateLingoDataClientOptions = {}
 
 /** @internal React starts auth only after a render commits. */
 export function createManagedLingoDataClient({
+  annotationReadFormat,
   supabaseClient,
   backendTarget,
   useStagingBackend,
@@ -888,6 +875,7 @@ export function createManagedLingoDataClient({
     localization: Localization;
   }): Promise<AnnotatedText | null> {
     return utilsFetchAnnotation({
+      annotationReadFormat,
       localization,
       annotationsByLangNTextCache,
       ...(runtimeSupabaseClient
@@ -992,44 +980,6 @@ export function createManagedLingoDataClient({
       return null;
     }
 
-    if (!skipDeletionOfExisting) {
-      if (!runtimeSupabaseClient) {
-        console.error("reGenOwnerAnnotation requires a Supabase client to delete existing annotations.");
-        return null;
-      }
-
-      const resolvedSupabaseUserID = await resolveSupabaseUserID({
-        supabaseClient: runtimeSupabaseClient,
-      });
-
-      if (!resolvedSupabaseUserID) {
-        console.error(
-          "reGenOwnerAnnotation requires an authenticated Supabase user to delete owner annotations.",
-        );
-        return null;
-      }
-
-      let query = (
-        runtimeSupabaseClient.from("annotations") as unknown as {
-          delete(): SupabaseQueryLike<unknown[]>;
-        }
-      )
-        .delete()
-        .eq("lang", localization.l10n_lang)
-        .eq("owner_id", resolvedSupabaseUserID)
-        .eq("ref", JSON.stringify(ref));
-
-      if (!hasDbRefId(ref)) {
-        query = query.eq("lang_text", localization.text);
-      }
-
-      const { error } = await query.select();
-      if (error) {
-        console.error("Supabase delete error:", errorMessage(error));
-        return null;
-      }
-    }
-
     const resolvedAccessToken = await resolveAccessToken({
       supabaseClient: runtimeSupabaseClient,
     });
@@ -1040,6 +990,7 @@ export function createManagedLingoDataClient({
 
     try {
       const annotation = await callAnnotate_storedForOwner({
+        regenerate: !skipDeletionOfExisting,
         lang: localization.l10n_lang,
         text: localization.text,
         ref,
@@ -1048,11 +999,13 @@ export function createManagedLingoDataClient({
         ...(useStagingBackend === undefined ? {} : { useStagingBackend }),
       });
 
-      upsertAnnotationCache({
-        cacheRef: annotationsByLangNTextCache,
-        annotation,
-        insertAtFront: true,
-      });
+      if (!annotation.preview) {
+        upsertAnnotationCache({
+          cacheRef: annotationsByLangNTextCache,
+          annotation,
+          insertAtFront: true,
+        });
+      }
 
       return annotation;
     } catch (error) {

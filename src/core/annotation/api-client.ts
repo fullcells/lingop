@@ -28,6 +28,7 @@ type AnnotateRequest = {
 };
 
 type AnnotateBatch = {
+  regenerate: boolean;
   apiBaseUrl: string;
   accessToken: string;
   fetchImpl: AnnotateFetch;
@@ -42,6 +43,8 @@ export type AnnotateAPIOutput = {
 };
 
 export type CallAnnotateStoredForOwnerInput = {
+  /** Request a guarded replacement without first deleting the saved annotation. */
+  regenerate?: boolean;
   lang: string;
   ref: unknown;
   text: string;
@@ -94,11 +97,9 @@ function getBatchKey({
 
 function parseAnnotateAPIOutput(data: unknown): AnnotateAPIOutput {
   const output = data as Partial<AnnotateAPIOutput>;
-
-  if (!Array.isArray(output.annotatedTexts)) {
+  if (!Array.isArray(output?.annotatedTexts)) {
     throw new Error("External /annotate returned malformed data.");
   }
-
   return {
     langHasPhonetics: output.langHasPhonetics ?? false,
     annotatedTexts: output.annotatedTexts,
@@ -151,6 +152,7 @@ async function readErrorResponse(res: AnnotateFetchResponse): Promise<unknown> {
 }
 
 async function callAnnotateApi({
+  regenerate,
   apiBaseUrl,
   accessToken,
   fetchImpl,
@@ -164,6 +166,7 @@ async function callAnnotateApi({
   lang: string;
   texts: string[];
   ref: unknown;
+  regenerate: boolean;
 }): Promise<AnnotateAPIOutput> {
   for (const text of texts) {
     if (text.trim() !== text) {
@@ -183,6 +186,7 @@ async function callAnnotateApi({
       lang,
       texts,
       ref,
+      ...(regenerate ? { regenerate: true } : {}),
     }),
   });
 
@@ -200,7 +204,15 @@ async function callAnnotateApi({
     );
   }
 
-  return parseAnnotateAPIOutput(await res.json());
+  const body = await res.json();
+  if (regenerate && (body as { regenerated?: boolean } | null)?.regenerated !== true) {
+    throw new Error("The server did not confirm annotation replacement.");
+  }
+  const output = parseAnnotateAPIOutput(body);
+  if (regenerate && output.annotatedTexts.some(item => item.preview)) {
+    throw new Error("A preview cannot confirm annotation replacement.");
+  }
+  return output;
 }
 
 /** Creates non-reference-backed annotations through the limited anonymous API. */
@@ -275,6 +287,7 @@ async function flushBatch(batchKey: string): Promise<void> {
         lang: batch.lang,
         texts: chunk,
         ref: batch.ref,
+        regenerate: batch.regenerate,
       });
 
       annotatedTexts.push(...result.annotatedTexts);
@@ -301,6 +314,7 @@ async function flushBatch(batchKey: string): Promise<void> {
 }
 
 export async function callAnnotate_storedForOwner({
+  regenerate = false,
   lang,
   ref,
   text,
@@ -313,7 +327,7 @@ export async function callAnnotate_storedForOwner({
     getBEApiBaseUrl({ backendTarget, useStagingBackend }),
   );
   const requestFetch = getFetch(fetchImpl);
-  const batchKey = getBatchKey({
+  const batchKey = (regenerate ? "replace:" : "lookup:") + getBatchKey({
     apiBaseUrl: normalizedApiBaseUrl,
     accessToken,
     lang,
@@ -333,6 +347,7 @@ export async function callAnnotate_storedForOwner({
     }
 
     batches[batchKey] = {
+      regenerate,
       apiBaseUrl: normalizedApiBaseUrl,
       accessToken,
       fetchImpl: requestFetch,

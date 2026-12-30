@@ -116,73 +116,57 @@ describe("createLingoDataClient", () => {
     vi.unstubAllGlobals();
   });
 
-  it("infers the owner id from the caller-provided Supabase client", async () => {
+  it("separates lookup and replacement batches and never caches an incomplete preview", async () => {
     vi.useFakeTimers();
-
-    const eqCalls: Array<[string, unknown]> = [];
-    const deleteQuery = {
-      eq: vi.fn((column: string, value: unknown) => {
-        eqCalls.push([column, value]);
-        return deleteQuery;
-      }),
-      is: vi.fn(() => deleteQuery),
-      select: vi.fn(async () => ({ data: [], error: null })),
-    };
-    const supabaseClient: SupabaseLingoDataClient = {
-      from: vi.fn(() => ({
-        select: vi.fn(() => {
-          const query = {
-            eq: vi.fn(() => query),
-            then: (
-              resolve: (value: { data: []; error: null }) => unknown,
-            ) => Promise.resolve(resolve({ data: [], error: null })),
-          };
-          return query;
-        }),
-        update: vi.fn(() => {
-          const query = {
-            eq: vi.fn(() => query),
-            select: vi.fn(async () => ({ data: [], error: null })),
-          };
-          return query;
-        }),
-        delete: vi.fn(() => deleteQuery),
-      })),
-      auth: {
-        getSession: vi.fn(async () => ({
-          data: { session: { access_token: "token-1" } },
-        })),
-        getUser: vi.fn(async () => ({
-          data: { user: { id: "user-1" } },
-        })),
+    const client = createLingoDataClient({
+      supabaseClient: {
+        from: vi.fn(),
+        auth: { getSession: vi.fn(async () => ({ data: { session: { access_token: "fixture" } } })) },
       },
-    };
-    const fetchImpl = vi.fn(async (_input: string, init: { body: string }) => {
-      const body = JSON.parse(init.body) as { texts: string[] };
+    });
+    const fetchImpl = vi.fn(async (_url: string, init: { body: string }) => ({
+      ok: true, status: 200, text: async () => "",
+      json: async () => ({
+        ...(JSON.parse(init.body).regenerate ? { regenerated: true } : {}),
+        annotatedTexts: [{ ...makeAnnotatedText("hello"), preview: true }],
+      }),
+    }));
+    vi.stubGlobal("fetch", fetchImpl);
+    const lookup = client.reGenOwnerAnnotation({ localization: makeLocalization(), skipDeletionOfExisting: true });
+    const replace = client.reGenOwnerAnnotation({ localization: makeLocalization() });
+    await vi.advanceTimersByTimeAsync(50);
+    expect(await lookup).toMatchObject({ preview: true });
+    expect(await replace).toBeNull();
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+    expect(client.annotationsByLangNTextCache.current.en?.hello).toBeUndefined();
+  });
 
+  it.each([true, false])("never deletes before regenerating and requires acknowledgement (%s)", async confirmed => {
+    vi.useFakeTimers();
+    const from = vi.fn();
+    const client = createLingoDataClient({
+      supabaseClient: {
+        from,
+        auth: { getSession: vi.fn(async () => ({ data: { session: { access_token: "token-1" } } })) },
+      },
+    });
+    const fetchImpl = vi.fn(async (_url: string, init: { body: string }) => {
+      expect(JSON.parse(init.body)).toMatchObject({ regenerate: true, texts: ["hello"] });
       return {
-        ok: true,
-        status: 200,
-        text: async () => "",
+        ok: true, status: 200, text: async () => "",
         json: async () => ({
-          langHasPhonetics: false,
-          annotatedTexts: body.texts.map(makeAnnotatedText),
+          ...(confirmed ? { regenerated: true } : {}),
+          annotatedTexts: [makeAnnotatedText("hello")],
         }),
       };
     });
     vi.stubGlobal("fetch", fetchImpl);
-
-    const client = createLingoDataClient({
-      supabaseClient,
-    });
-    const request = client.reGenOwnerAnnotation({
-      localization: makeLocalization(),
-    });
-
+    const request = client.reGenOwnerAnnotation({ localization: makeLocalization() });
     await vi.advanceTimersByTimeAsync(50);
-    await expect(request).resolves.toEqual(makeAnnotatedText("hello"));
-    expect(eqCalls).toContainEqual(["owner_id", "user-1"]);
-    expect(supabaseClient.auth?.getUser).toHaveBeenCalled();
+    expect(await request).toEqual(confirmed ? makeAnnotatedText("hello") : null);
+    expect(from).not.toHaveBeenCalled();
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+    expect(!!client.annotationsByLangNTextCache.current.en?.hello).toBe(confirmed);
   });
 
   it.each([

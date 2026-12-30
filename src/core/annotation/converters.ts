@@ -4,6 +4,7 @@ import type {
   AnnotatedToken,
   AnnotationEntry,
   AnnotationEntry_LangTokens,
+  AnnotationStorageFormat,
 } from "./types.js";
 
 type AnnotatedTokenConversionInput = {
@@ -22,7 +23,27 @@ function isAlignedLength(
   expectedLength: number,
   values: unknown[] | null | undefined,
 ): boolean {
-  return !values || values.length === expectedLength;
+  return values == null || (Array.isArray(values) && values.length === expectedLength);
+}
+
+/** Select one complete pair. Keep existing clients on the original columns. */
+export function annotationColumns(format: AnnotationStorageFormat = "legacy"): string {
+  const pair = format === "units" ? "lang_units, lang_phonetics_3" : "lang_gloss, lang_phonetics_2";
+  return `id, lang, lang_text, lang_tokens, ${pair}, created_at, owner_id, ref`;
+}
+
+function reversibleUnits({ lang_units: units, lang_phonetics_3: readings }: AnnotationEntry): boolean {
+  if (units === undefined || readings === undefined) return false;
+  if (units !== null && (
+    Object.keys(units).length !== 1 || !Array.isArray(units.glosses) ||
+    units.glosses.some(g => g !== null && typeof g !== "string")
+  )) return false;
+  if (readings === null) return true;
+  return Array.isArray(readings) && readings.every(reading => reading === null ||
+    (Array.isArray(reading) && reading.every(part =>
+      Array.isArray(part) && (part.length === 1 || part.length === 2) &&
+      part.every(v => typeof v === "string")
+    )));
 }
 
 function reportMalformedAnnotation(): null {
@@ -32,6 +53,7 @@ function reportMalformedAnnotation(): null {
 
 export function convertAnnotatedEntryToAText(
   rawAnnotationEntry: AnnotationEntry,
+  format?: AnnotationStorageFormat,
 ): AnnotatedText | null {
   if (!rawAnnotationEntry) return null;
 
@@ -39,16 +61,24 @@ export function convertAnnotatedEntryToAText(
     lang,
     lang_text,
     lang_tokens,
-    lang_gloss,
-    lang_phonetics_2,
     ref,
     owner_id,
   } = rawAnnotationEntry;
 
-  if (!lang_tokens?.texts || !lang_tokens?.isWordList) {
+  if (!Array.isArray(lang_tokens?.texts) || !Array.isArray(lang_tokens.isWordList)) {
     return reportMalformedAnnotation();
   }
 
+  // A mixed SELECT * during backfill still belongs to the legacy reader.
+  // Null on an explicitly selected side is intentional. Never mix sides.
+  const hasLegacy = "lang_gloss" in rawAnnotationEntry || "lang_phonetics_2" in rawAnnotationEntry;
+  const hasUnits = "lang_units" in rawAnnotationEntry || "lang_phonetics_3" in rawAnnotationEntry;
+  const units = format === "units" || (format === undefined && !hasLegacy && hasUnits);
+  if (units ? !reversibleUnits(rawAnnotationEntry) : (hasUnits && !hasLegacy)) {
+    return reportMalformedAnnotation();
+  }
+  const lang_gloss = units ? rawAnnotationEntry.lang_units?.glosses : rawAnnotationEntry.lang_gloss;
+  const lang_phonetics_2 = units ? rawAnnotationEntry.lang_phonetics_3 : rawAnnotationEntry.lang_phonetics_2;
   const tokenCount = lang_tokens.texts.length;
 
   if (
@@ -96,7 +126,7 @@ export function convertAnnotatedTokensToAEntry({
   tokens,
   ref,
   owner_id,
-}: AnnotatedTokenConversionInput): AnnotationEntry {
+}: AnnotatedTokenConversionInput, format: AnnotationStorageFormat = "legacy"): AnnotationEntry {
   const tokensHadGloss = tokens.some((token) => hasOwnOptionalField(token, "gloss"));
   const tokensHadPhoneticToken = tokens.some((token) =>
     hasOwnOptionalField(token, "phoneticToken"),
@@ -115,6 +145,11 @@ export function convertAnnotatedTokensToAEntry({
     owner_id,
   };
 
+  if (format === "units") {
+    entry.lang_units = tokensHadGloss ? { glosses: tokens.map(token => token.gloss ?? null) } : null;
+    entry.lang_phonetics_3 = tokensHadPhoneticToken ? tokens.map(token => token.phoneticToken ?? null) : null;
+    return entry;
+  }
   if (tokensHadGloss) {
     entry.lang_gloss = tokens.map((token) => token.gloss ?? null);
   }
