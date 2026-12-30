@@ -477,6 +477,17 @@ describe("emojify", () => {
     }
   });
 
+  it("flips people and animals that face left in every font", () => {
+    for (const glyph of ["🧎", "🧎🏽‍♀️", "🧗", "⛷️", "🚵‍♂️", "🤺", "🐐", "🐪", "🐿️", "🐦‍⬛", "🐧"]) {
+      expect(shouldFlipEmoji(glyph), glyph).toBe("YES");
+    }
+    expect(shouldFlipEmoji("🧎‍➡️")).toBe("NO");
+  });
+
+  it("flips only in Noto what faces right or straight ahead in Apple's font", () => {
+    for (const glyph of ["🦎", "🐌", "🪱", "🪲"]) expect(shouldFlipEmoji(glyph), glyph).toBe("IF_NOTO");
+  });
+
   it("inherits the bare emoji rule for presentation, tone and gender variants", () => {
     for (const glyph of ["🏍️", "🏍", "🕊️", "🕊", "⛹️", "⛹️‍♂️️", "⛹🏾‍♀️", "🚴‍♂️", "🏃🏻‍♀️", "🏊🏾‍♂️", "🐈‍⬛"]) {
       expect(shouldFlipEmoji(glyph), glyph).toBe("YES");
