@@ -118,6 +118,9 @@ export async function extractOATTranslations(
 
   if (needsFullRefresh) {
     metadata[refreshKey] = new Date().toISOString();
+    // Annotations run separately. A failed build must still refresh them
+    // next time, even if translations are already up to date.
+    metadata.annotations_refresh_pending = "true";
     writeOATJsonFile(metadataPath, metadata);
     console.log("✅ OAT - Full Refresh Completed");
   } else {

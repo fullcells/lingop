@@ -181,11 +181,8 @@ export function OATDataProvider({
       let localization = oaTranslationsByLang[focusLang.toLowerCase()]?.[enText]?.t;
       if (ilike(focusLang, OAT_SOURCE_LANG)) localization = enText;
       if (!localization) return null;
-      return (
-        focusLangA8ns[localization] ??
-        focusLangA8ns[localization.toLowerCase()] ??
-        null
-      );
+      const annotation = focusLangA8ns[localization] ?? focusLangA8ns[localization.toLowerCase()];
+      return annotation?.preview ? null : annotation ?? null;
     },
     [focusLangA8ns, oaTranslationsByLang, focusLang],
   );

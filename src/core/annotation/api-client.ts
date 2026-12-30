@@ -1,5 +1,8 @@
 import type { BackendTarget } from "../backend-api.js";
 import type { AnnotatedText } from "./types.js";
+import { AnnotationRequestError, requestAnnotationJson } from "./errors.js";
+import { checkedAnnotationBatch, isAnnotatedText } from "./validation.js";
+import { isJsonDeepEqual } from "../misc.js";
 import { getBEApiBaseUrl } from "../backend-api.js";
 
 const ANNOTATE_BATCH_WAIT_MS = 50;
@@ -95,39 +98,6 @@ function getBatchKey({
   return [apiBaseUrl, accessToken, lang, JSON.stringify(ref)].join(":");
 }
 
-function parseAnnotateAPIOutput(data: unknown): AnnotateAPIOutput {
-  const output = data as Partial<AnnotateAPIOutput>;
-  if (!Array.isArray(output?.annotatedTexts)) {
-    throw new Error("External /annotate returned malformed data.");
-  }
-  return {
-    langHasPhonetics: output.langHasPhonetics ?? false,
-    annotatedTexts: output.annotatedTexts,
-  };
-}
-
-function isAnnotatedText(data: unknown): data is AnnotatedText {
-  if (!data || typeof data !== "object") return false;
-  const annotation = data as Partial<AnnotatedText>;
-
-  return (
-    typeof annotation.lang === "string" &&
-    typeof annotation.lang_text === "string" &&
-    Array.isArray(annotation.tokens) &&
-    annotation.tokens.every(
-      (token) =>
-        token !== null &&
-        typeof token === "object" &&
-        typeof token.text === "string" &&
-        typeof token.isWord === "number",
-    ) &&
-    typeof annotation.containsGloss === "boolean" &&
-    typeof annotation.containsPhonetics === "boolean" &&
-    (annotation.owner_id === null || typeof annotation.owner_id === "string") &&
-    "ref" in annotation
-  );
-}
-
 function parseLimitedAnonAnnotations(data: unknown): AnnotatedText[] {
   if (!Array.isArray(data) || !data.every(isAnnotatedText)) {
     throw new Error(
@@ -176,43 +146,26 @@ async function callAnnotateApi({
     }
   }
 
-  const res = await fetchImpl(`${apiBaseUrl}/api/annotate`, {
+  const body = await requestAnnotationJson(() => fetchImpl(`${apiBaseUrl}/api/annotate`, {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
       Authorization: `Bearer ${accessToken}`,
     },
     body: JSON.stringify({
-      lang,
-      texts,
-      ref,
+      lang, texts, ref,
       ...(regenerate ? { regenerate: true } : {}),
     }),
-  });
-
-  if (!res.ok) {
-    const errorData = await readErrorResponse(res);
-
-    if (res.status === 429) {
-      throw new Error(
-        `Too many requests to /annotate (HTTP 429). Data: ${JSON.stringify(errorData)}`,
-      );
-    }
-
-    throw new Error(
-      `External /annotate failed. HTTP ${res.status}. Data: ${JSON.stringify(errorData)}`,
-    );
+  }));
+  const result = body as Partial<AnnotateAPIOutput> & { regenerated?: boolean };
+  if (regenerate && result?.regenerated !== true) {
+    throw new AnnotationRequestError("ANNOTATION_SAVE_UNCONFIRMED");
   }
-
-  const body = await res.json();
-  if (regenerate && (body as { regenerated?: boolean } | null)?.regenerated !== true) {
-    throw new Error("The server did not confirm annotation replacement.");
+  const annotatedTexts = checkedAnnotationBatch(body, lang, texts, !regenerate);
+  if (ref !== undefined && annotatedTexts.some(row => !isJsonDeepEqual(row.ref, ref))) {
+    throw new AnnotationRequestError("ANNOTATION_SAVE_UNCONFIRMED");
   }
-  const output = parseAnnotateAPIOutput(body);
-  if (regenerate && output.annotatedTexts.some(item => item.preview)) {
-    throw new Error("A preview cannot confirm annotation replacement.");
-  }
-  return output;
+  return { annotatedTexts, langHasPhonetics: result.langHasPhonetics ?? false };
 }
 
 /** Creates non-reference-backed annotations through the limited anonymous API. */
@@ -273,42 +226,34 @@ async function flushBatch(batchKey: string): Promise<void> {
 
   if (batch.requests.length === 0) return;
 
-  const uniqueTexts = Array.from(new Set(batch.requests.map((request) => request.text)));
-
-  try {
-    const annotatedTexts: AnnotatedText[] = [];
-
-    for (let index = 0; index < uniqueTexts.length; index += ANNOTATE_API_MAX_TEXTS) {
-      const chunk = uniqueTexts.slice(index, index + ANNOTATE_API_MAX_TEXTS);
-      const result = await callAnnotateApi({
-        apiBaseUrl: batch.apiBaseUrl,
-        accessToken: batch.accessToken,
-        fetchImpl: batch.fetchImpl,
-        lang: batch.lang,
-        texts: chunk,
-        ref: batch.ref,
-        regenerate: batch.regenerate,
-      });
-
-      annotatedTexts.push(...result.annotatedTexts);
-    }
-
-    const annotatedByText = new Map(
-      annotatedTexts.map((annotatedText) => [annotatedText.lang_text, annotatedText]),
-    );
-
-    for (const request of batch.requests) {
-      const annotatedText = annotatedByText.get(request.text);
-
-      if (annotatedText) {
-        request.resolve(annotatedText);
-      } else {
-        request.reject(new Error(`Requested text not found in /annotate response: ${request.text}`));
+  const waiting = new Map<string, AnnotateRequest[]>();
+  for (const request of batch.requests) {
+    const group = waiting.get(request.text) ?? [];
+    group.push(request);
+    waiting.set(request.text, group);
+  }
+  const uniqueTexts = Array.from(waiting.keys());
+  // Each chunk commits independently. Never tell the caller a confirmed
+  // chunk failed just because a subsequent request lost its response.
+  for (let index = 0; index < uniqueTexts.length; index += ANNOTATE_API_MAX_TEXTS) {
+    const chunk = uniqueTexts.slice(index, index + ANNOTATE_API_MAX_TEXTS);
+    try {
+      const result = await callAnnotateApi({ ...batch, texts: chunk });
+      for (const item of result.annotatedTexts) {
+        for (const request of waiting.get(item.lang_text)!) request.resolve(item);
       }
-    }
-  } catch (error) {
-    for (const request of batch.requests) {
-      request.reject(error);
+    } catch (error) {
+      for (const text of chunk) {
+        for (const request of waiting.get(text)!) request.reject(error);
+      }
+      // Avoid submitting further writes after a failure. These requests
+      // definitely did not run, even when the preceding outcome is unknown.
+      for (const text of uniqueTexts.slice(index + chunk.length)) {
+        for (const request of waiting.get(text)!) {
+          request.reject(new AnnotationRequestError("ANNOTATION_UNAVAILABLE"));
+        }
+      }
+      return;
     }
   }
 }

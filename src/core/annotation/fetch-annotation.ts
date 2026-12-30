@@ -1,3 +1,5 @@
+import { AnnotationRequestError, annotationFailure, requestAnnotationJson, type AnnotationRequestOptions } from "./errors.js";
+import { isAnnotatedText } from "./validation.js";
 import type { BackendTarget } from "../backend-api.js";
 import {
   contentRefFromLocalization,
@@ -79,11 +81,12 @@ type AnnotationFetchState = FetchAnnotationBatchItem & {
   belongsToPublicSuperAdmin: boolean;
   output: AnnotatedText | null;
   fromCache: boolean;
-  failed: boolean;
+  failure: AnnotationRequestError | null;
 };
 
 const queuedFetchAnnotationRequests: QueuedFetchAnnotationRequest[] = [];
-const inflightFetchAnnotationRequests = new Map<string, Promise<AnnotatedText | null>>();
+// A cache belongs to one client. Never coalesce an owner lookup across clients.
+const inflightByCache = new WeakMap<AnnotationCacheRef, Map<string, Promise<AnnotatedText | null>>>();
 let queueFlushScheduled = false;
 let activeAnnotationFetches = 0;
 
@@ -117,27 +120,16 @@ function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-async function fetchWithRetry(
-  fetchImpl: FetchAnnotationFetch,
-  url: string,
-  options: Parameters<FetchAnnotationFetch>[1],
-  retries = 3,
-  delayMs = 250,
-): Promise<FetchAnnotationFetchResponse> {
-  for (let attempt = 0; attempt <= retries; attempt++) {
-    try {
-      const res = await fetchImpl(url, options);
-      if (res.ok) return res;
-      if (res.status >= 400 && res.status < 500) return res;
-      if (attempt === retries) return res;
-    } catch (error) {
-      if (attempt === retries) throw error;
-    }
-
-    await sleep(delayMs * 2 ** attempt);
+// Public lookups can generate and save a missing annotation. Only replay
+// responses the processor explicitly identified as safe to retry.
+async function fetchPublicAnnotations(send: () => Promise<FetchAnnotationFetchResponse>) {
+  try {
+    return await requestAnnotationJson(send);
+  } catch (error) {
+    if (!(error instanceof AnnotationRequestError) || error.code !== "ANNOTATION_UNAVAILABLE") throw error;
+    await sleep(250);
+    return requestAnnotationJson(send);
   }
-
-  throw new Error("fetchWithRetry: exhausted retries");
 }
 
 function scheduleAnnotationQueueFlush(): void {
@@ -171,10 +163,11 @@ async function processAnnotationBatch(
   batch: QueuedFetchAnnotationRequest[],
 ): Promise<void> {
   try {
-    const results = await fetchAnnotationsBatch({ items: batch });
-
+    const states = await fetchAnnotationStates(batch);
     batch.forEach((request, index) => {
-      request.resolve(results[index] ?? null);
+      const state = states[index];
+      if (state?.failure) request.reject(state.failure);
+      else request.resolve(state?.output ?? null);
     });
   } catch (error) {
     batch.forEach((request) => request.reject(error));
@@ -211,7 +204,9 @@ async function fetchAnnotationDataForState(
     }
 
     finalError = result.error;
-    console.warn(`[3] SB fetch failed, attempt ${attempt}/3`, result.error);
+    const code = (result.error as { code?: string }).code;
+    if (code === "42501" || code === "PGRST301") throw new AnnotationRequestError("ANNOTATION_ACCESS");
+    if (code === "42703" || code === "PGRST204") throw new AnnotationRequestError("ANNOTATION_INVALID");
     if (attempt < 3) {
       await sleep(250 * 2 ** (attempt - 1));
     }
@@ -231,7 +226,15 @@ async function getAccessTokenForState(
   return session?.data.session?.access_token ?? null;
 }
 
-export async function utilsFetchAnnotation({
+export async function utilsFetchAnnotation(input: FetchAnnotationInput, options?: AnnotationRequestOptions): Promise<AnnotatedText | null> {
+  try {
+    return await queueAnnotation(input);
+  } catch (error) {
+    return annotationFailure(error, options);
+  }
+}
+
+async function queueAnnotation({
   annotationReadFormat,
   localization,
   annotationsByLangNTextCache,
@@ -243,12 +246,10 @@ export async function utilsFetchAnnotation({
   backendTarget,
   useStagingBackend,
 }: FetchAnnotationInput): Promise<AnnotatedText | null> {
-  if (!localization) {
-    console.error("fetchAnnotation: Provided localization was undefined.");
-    return null;
-  }
-
-  const key = JSON.stringify([getBEApiBaseUrl({ backendTarget, useStagingBackend }), annotationReadFormat ?? "legacy", keyFromLocalization(localization)]);
+  if (!localization) throw new AnnotationRequestError("ANNOTATION_INVALID");
+  const inflightFetchAnnotationRequests = inflightByCache.get(annotationsByLangNTextCache) ?? new Map<string, Promise<AnnotatedText | null>>();
+  inflightByCache.set(annotationsByLangNTextCache, inflightFetchAnnotationRequests);
+  const key = JSON.stringify([getBEApiBaseUrl({ backendTarget, useStagingBackend }), annotationReadFormat ?? "legacy", accessToken, keyFromLocalization(localization)]);
   const existingRequest = inflightFetchAnnotationRequests.get(key);
   if (existingRequest) return existingRequest;
 
@@ -283,6 +284,10 @@ export async function fetchAnnotationsBatch({
 }: {
   items: FetchAnnotationBatchItem[];
 }): Promise<Array<AnnotatedText | null>> {
+  return (await fetchAnnotationStates(items)).map(state => state.output);
+}
+
+async function fetchAnnotationStates(items: FetchAnnotationBatchItem[]): Promise<AnnotationFetchState[]> {
   if (items.length > MAX_ANNOTATION_BATCH_SIZE) {
     console.warn(
       `_fetchAnnotation received ${items.length} items; expected max ${MAX_ANNOTATION_BATCH_SIZE}. Only processing first ${MAX_ANNOTATION_BATCH_SIZE}.`,
@@ -299,10 +304,6 @@ export async function fetchAnnotationsBatch({
     }
 
     const ref = contentRefFromLocalization(localization);
-    if (!ref) {
-      console.warn("No valid ref found in l10n:", localization);
-    }
-
     return {
       ...item,
       lang: localization.l10n_lang,
@@ -311,16 +312,16 @@ export async function fetchAnnotationsBatch({
       belongsToPublicSuperAdmin: isLocalizationDefinitelyFromPublicSource(localization),
       output: null,
       fromCache: false,
-      failed: !ref,
+      failure: ref ? null : new AnnotationRequestError("ANNOTATION_INVALID"),
     };
   });
 
   // A. Check annotation cache.
   for (const state of states) {
-    if (state.failed || !state.ref) continue;
+    if (state.failure || !state.ref) continue;
 
     const cachedATexts =
-      state.annotationsByLangNTextCache.current[state.lang]?.[state.text] ?? [];
+      state.annotationsByLangNTextCache.current[state.lang]?.[state.text]?.filter(item => !item.preview) ?? [];
     if (!cachedATexts.length) continue;
 
     const cachedATextWithRef =
@@ -352,7 +353,7 @@ export async function fetchAnnotationsBatch({
   >();
 
   for (const state of states) {
-    if (state.failed || state.output || !state.ref) continue;
+    if (state.failure || state.output || !state.ref) continue;
     if (!state.belongsToPublicSuperAdmin) continue;
 
     const key = JSON.stringify([getBEApiBaseUrl(state), state.lang, state.ref]);
@@ -377,37 +378,17 @@ export async function fetchAnnotationsBatch({
 
       try {
         const requestFetch = getFetch(firstState.fetchImpl);
-        const res = await fetchWithRetry(
-          requestFetch,
-          `${getBEApiBaseUrl({
-            backendTarget: firstState.backendTarget,
-            useStagingBackend: firstState.useStagingBackend ?? false,
-          })}/api/annotate-get-public`,
+        const publicATexts = await fetchPublicAnnotations(() => requestFetch(
+          `${getBEApiBaseUrl(firstState)}/api/annotate-get-public`,
           {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify(input),
           },
-        );
-
-        if (!res.ok) {
-          const data = await res.text();
-          console.error(
-            `Lingoprocessor /annotate-get-public failed. - Input: ${JSON.stringify(input)} - Data: ${data}`,
-          );
-          for (const state of group) state.failed = true;
-          return;
+        ));
+        if (!Array.isArray(publicATexts) || publicATexts.some(item => item !== null && !isAnnotatedText(item))) {
+          throw new AnnotationRequestError("ANNOTATION_INVALID");
         }
-
-        const publicATexts = (await res.json()) as Array<AnnotatedText | null>;
-        if (!Array.isArray(publicATexts)) {
-          console.error(
-            `Lingoprocessor /annotate-get-public returned invalid response. - Input: ${JSON.stringify(input)}`,
-          );
-          for (const state of group) state.failed = true;
-          return;
-        }
-
         for (const state of group) {
           state.output =
             publicATexts.find((annotatedText) =>
@@ -415,14 +396,15 @@ export async function fetchAnnotationsBatch({
             ) ?? null;
         }
       } catch (error) {
-        console.error("Lingoprocessor /annotate-get-public threw error.", error);
-        for (const state of group) state.failed = true;
+        for (const state of group) {
+          state.failure = error instanceof AnnotationRequestError ? error : new AnnotationRequestError("ANNOTATION_UNAVAILABLE");
+        }
       }
     }),
   );
 
   // C. Check Supabase annotations table by ref.
-  const statesToCheck = states.filter((state) => !state.failed && !state.output);
+  const statesToCheck = states.filter((state) => !state.failure && !state.output);
   await Promise.all(
     statesToCheck.map(async (state) => {
       try {
@@ -447,7 +429,7 @@ export async function fetchAnnotationsBatch({
           .map((entry) => convertAnnotatedEntryToAText(entry, state.annotationReadFormat));
         if (fetchedAnnotatedTexts.some(item => item === null)) {
           // An incompatible row is not a cache miss. Never regenerate over it.
-          state.failed = true;
+          state.failure = new AnnotationRequestError("ANNOTATION_INVALID");
           return;
         }
 
@@ -456,20 +438,19 @@ export async function fetchAnnotationsBatch({
             annotationTextMatchesState(annotatedText, state),
           ) ?? null;
       } catch (error) {
-        console.error("[3] Fetch SB by Ref: sb select error after retries:", error, "state:", state);
-        state.failed = true;
+        state.failure = error instanceof AnnotationRequestError ? error : new AnnotationRequestError("ANNOTATION_UNAVAILABLE");
       }
     }),
   );
 
   // D. Generate owner annotations through the backend.
-  const incompleteStates = states.filter((state) => !state.failed && !state.output);
+  const incompleteStates = states.filter((state) => !state.failure && !state.output);
   if (incompleteStates.length > 0) {
     await Promise.allSettled(
       incompleteStates.map(async (state) => {
         try {
           const accessToken = await getAccessTokenForState(state);
-          if (!accessToken || !state.ref) return;
+          if (!accessToken || !state.ref) throw new AnnotationRequestError("ANNOTATION_ACCESS");
 
           const annotateInput = {
             lang: state.localization.l10n_lang,
@@ -487,8 +468,7 @@ export async function fetchAnnotationsBatch({
               : { useStagingBackend: state.useStagingBackend }),
           });
         } catch (error) {
-          console.error("callAnnotate_storedForOwner failed", error);
-          state.failed = true;
+          state.failure = error instanceof AnnotationRequestError ? error : new AnnotationRequestError("ANNOTATION_UNAVAILABLE");
         }
       }),
     );
@@ -503,7 +483,7 @@ export async function fetchAnnotationsBatch({
 
     const cachedTexts = state.annotationsByLangNTextCache.current[state.lang]![state.text]!;
     const alreadyCached = cachedTexts.some((annotatedText) =>
-      isJsonDeepEqual(annotatedText?.ref ?? {}, state.ref),
+      !annotatedText.preview && isJsonDeepEqual(annotatedText.ref ?? {}, state.ref),
     );
 
     if (!alreadyCached) {
@@ -512,7 +492,7 @@ export async function fetchAnnotationsBatch({
   }
 
   // F. Output annotations in the same order as requested.
-  return states.map((state) => state.output);
+  return states;
 }
 
 export default utilsFetchAnnotation;

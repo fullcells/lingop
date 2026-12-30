@@ -1,6 +1,5 @@
-import fsp from "node:fs/promises";
 import path from "node:path";
-import type { AnnotatedText } from "../../core/annotation/types.js";
+import { buildAnnotationFiles } from "../../build/annotation-files.js";
 import { OAT_ASSET_DIRS, OAT_SOURCE_LANG } from "../constants.js";
 import {
   annotateOATTexts,
@@ -44,19 +43,12 @@ export async function extractOATAnnotations(
   // - :{[text:string]:AnnotatedText} <- keyed by atext.text, not enText.langText
   console.log("🏁 extract-oat-a8n function");
 
-  // FULL-REFRESH NECESSITY CHECK:
-  // - based on extract-oat's last-full-refresh, and if it recently occurred
-  const refreshKey = "translations_last_full_refresh";
   const metadataPath = path.join(translationsOutputDir, "oa._metadata.json");
-  const metadata = await fsp
-    .readFile(metadataPath, "utf-8")
-    .then((text) => JSON.parse(text) as Record<string, string>)
-    .catch((): Record<string, string> => ({}));
-  const lastRefresh = metadata[refreshKey] ? new Date(metadata[refreshKey]) : null;
-  const oneMinAgo = new Date(Date.now() - 60 * 1000);
-  const needsFullRefresh = !lastRefresh || lastRefresh > oneMinAgo;
+  const metadata = await readOATJsonFile<Record<string, string>>(metadataPath, {});
+  const needsFullRefresh = !metadata.translations_last_full_refresh ||
+    metadata.annotations_refresh_pending === "true";
 
-  let haveClearedBECoreWordsCache = false;
+  const textsByLang: Record<string, string[]> = {};
 
   for (const [targetLang, enTextsSet] of Object.entries(enTextsByTargetLang)) {
     // GET L10NS MATCHING ENTEXTS
@@ -82,62 +74,23 @@ export async function extractOATAnnotations(
     // Source-language case (where /i18n/oat/oa.en.json will not exist).
     if (targetLang === OAT_SOURCE_LANG) matchedLocalizations = enTexts;
 
-    // GET EXISTING A8NS MATCHING L10NS
-    const outPath = path.join(staticAnnotationsOutputDir, `a.${targetLang}.json`);
-    const existingAnnotations = await readOATJsonFile<Record<string, AnnotatedText>>(
-      outPath,
-      {},
-    );
-    let localizationsToAnnotate: string[] = [];
-    if (needsFullRefresh) localizationsToAnnotate = matchedLocalizations;
-    if (!needsFullRefresh) {
-      localizationsToAnnotate = matchedLocalizations.filter(
-        (text) => !(text in existingAnnotations),
-      );
-    }
-    if (localizationsToAnnotate.length === 0) continue;
-
-    console.log(
-      `>> ${targetLang.toUpperCase()}: Generating/Refreshing L10n A8Ns (${localizationsToAnnotate.length}/${enTexts.length})`,
-    );
-
-    // Clear SB.Words-Cache-from-BE.
-    if (!haveClearedBECoreWordsCache) {
-      await resetOATCoreWordsCache(targetLang, services);
-      console.log(" - - - √ reset-core-sbwords successful …");
-      haveClearedBECoreWordsCache = true;
-    }
-
-    // Perform Annotation.
-    const newAnnotationsByText: Record<string, AnnotatedText> = {};
-    const remainingTexts = [...localizationsToAnnotate];
-    while (remainingTexts.length > 0) {
-      const textsBatch = remainingTexts.splice(0, 10);
-      const annotations = await annotateOATTexts(targetLang, textsBatch, services);
-      Object.assign(
-        newAnnotationsByText,
-        Object.fromEntries(
-          annotations.map((annotation) => [annotation.lang_text, annotation]),
-        ),
-      );
-    }
-    console.log(
-      " - 🌱 New Static Annotations:",
-      targetLang,
-      Object.keys(newAnnotationsByText),
-    );
-
-    // Output New + Existing A8ns, and Write to File.
-    const combinedAnnotations = needsFullRefresh
-      ? newAnnotationsByText
-      : { ...existingAnnotations, ...newAnnotationsByText };
-    const output = Object.fromEntries(
-      Object.entries(combinedAnnotations).sort(([a], [b]) => a.localeCompare(b)),
-    );
-    writeOATJsonFile(outPath, output);
+    if (matchedLocalizations.length) textsByLang[targetLang] = matchedLocalizations;
   }
 
+  let reset = false;
+  await buildAnnotationFiles({
+    outputDir: staticAnnotationsOutputDir,
+    textsByLang,
+    fullRefresh: needsFullRefresh,
+    async reset(lang) {
+      if (!reset) await resetOATCoreWordsCache(lang, services);
+      reset = true;
+    },
+    annotate: (lang, texts) => annotateOATTexts(lang, texts, services),
+  });
+  if (metadata.annotations_refresh_pending === "true") {
+    delete metadata.annotations_refresh_pending;
+    writeOATJsonFile(metadataPath, metadata);
+  }
   console.log("✅ OAT-A8NS - Complete");
-
-  // throw new Error('DEV: Stop after OAT annotation extraction.'); // DEV: Used whilst debugging/developing.
 }

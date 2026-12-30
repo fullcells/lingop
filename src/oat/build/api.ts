@@ -1,3 +1,5 @@
+import { requestAnnotationJson } from "../../core/annotation/errors.js";
+import { checkedAnnotationBatch } from "../../core/annotation/validation.js";
 import type { BackendTarget } from "../../core/backend-api.js";
 import type { AnnotatedText } from "../../core/annotation/types.js";
 import { getBEApiBaseUrl } from "../../core/backend-api.js";
@@ -92,7 +94,7 @@ export async function annotateOATTexts(
   services: OATBuildServices,
 ): Promise<AnnotatedText[]> {
   const fetchImpl = getFetch(services);
-  const response = await fetchImpl(`${getBEApiBaseUrl(services)}/api/annotate`, {
+  const data = await requestAnnotationJson(() => fetchImpl(`${getBEApiBaseUrl(services)}/api/annotate`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
@@ -101,10 +103,6 @@ export async function annotateOATTexts(
       ref: { dev: "prebake" },
       private_override_key: services.privateOverrideKey,
     }),
-  });
-  if (!response.ok) {
-    await throwResponseError(response, `${targetLang} OAT annotation`);
-  }
-  const data = (await response.json()) as { annotatedTexts: AnnotatedText[] };
-  return data.annotatedTexts;
+  }));
+  return checkedAnnotationBatch(data, targetLang, texts, false);
 }

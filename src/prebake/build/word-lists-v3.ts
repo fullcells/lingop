@@ -2,6 +2,7 @@ import { loadWordListTitleGlossesV3, createWordListTitleResolverV3 } from '../..
 import { translatePrebakeTexts, type PrebakeBuildServices } from "./api.js";
 import type { LingoDataClient } from '../../core/lingo-data-client.js';
 import { createWordListGlossTipLangResolverV3, createWordListL10nResolverV3, type WordListV3 } from '../../core/word-lists-v3.js';
+import { matchesAnnotation } from "../../core/annotation/validation.js";
 import type { AnnotatedText } from '../../core/annotation/types.js';
 
 export type WordListsV3Enrichment = {
@@ -106,6 +107,13 @@ export async function prepareWordListsV3({ client, rootListId, focusLangs, guiLa
     })));
   }
   const cache = enrichment;
+  // Checkpoints include languages outside this run. Never carry an older
+  // preview forward or let it prevent a fresh lookup.
+  for (const [lang, records] of Object.entries(cache.annotations)) {
+    for (const [text, row] of Object.entries(records)) {
+      if (!matchesAnnotation(row, lang, text) || row.preview) delete records[text];
+    }
+  }
   async function batches<T>(items: T[], task: (item: T) => Promise<void>) {
     for (let i = 0; i < items.length; i += 6) {
       // Finish and persist successful peers even when one request fails, so the
@@ -119,11 +127,11 @@ export async function prepareWordListsV3({ client, rootListId, focusLangs, guiLa
   for (const lang of focusLangs) {
     const words = [...new Set(trees[lang]!.lists.flatMap(l => l.words.map(w => w.text)))];
     const annotations = cache.annotations[lang] ??= {};
-    const missing = words.filter(w => !annotations[w]);
+    const missing = words.filter(w => !Object.hasOwn(annotations, w));
     report(`${lang}: ${words.length} texts; ${missing.length} missing annotations`);
     await batches(missing, async text => {
       const a = await client.fetchAnnotation({ localization: { text, l10n_lang: lang, sourceContent: { text, lang, ref: { file: 'WORDS' }, owner_id: null } } });
-      if (!a || a.lang !== lang || a.lang_text !== text || !a.tokens.length) throw new Error(`Missing V3 annotation: ${lang}/${text}`);
+      if (!matchesAnnotation(a, lang, text) || a.preview) throw new Error(`Missing V3 annotation: ${lang}/${text}`);
       annotations[text] = { ...a, owner_id: null, ref: null };
     });
     // Validate before any downstream translation or emoji requests.

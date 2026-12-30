@@ -1,3 +1,5 @@
+import { requestAnnotationJson } from "../../core/annotation/errors.js";
+import { checkedAnnotationBatch } from "../../core/annotation/validation.js";
 import type { BackendTarget } from "../../core/backend-api.js";
 import type { AnnotatedText } from "../../core/annotation/types.js";
 import { getBEApiBaseUrl } from "../../core/backend-api.js";
@@ -102,7 +104,7 @@ export async function annotatePrebakeTexts({
   ref: unknown;
   services: PrebakeBuildServices;
 }): Promise<AnnotatedText[]> {
-  const response = await getFetch(services)(
+  const data = await requestAnnotationJson(() => getFetch(services)(
     `${getBEApiBaseUrl(services)}/api/annotate`,
     {
       method: "POST",
@@ -114,10 +116,6 @@ export async function annotatePrebakeTexts({
         private_override_key: services.privateOverrideKey,
       }),
     },
-  );
-  if (!response.ok) {
-    await throwResponseError(response, `${lang} prebake annotation`);
-  }
-  const data = (await response.json()) as { annotatedTexts: AnnotatedText[] };
-  return data.annotatedTexts;
+  ));
+  return checkedAnnotationBatch(data, lang, texts, false);
 }

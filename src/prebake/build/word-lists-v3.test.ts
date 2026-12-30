@@ -24,6 +24,24 @@ describe('V3 Prebake',()=>{
     await prepareWordListsV3({...options,enrichment:saved.at(-1)!});
     expect(client.fetchAnnotation.mock.calls.map(([input])=>input.localization.text)).toEqual(['eye','grandfather','grandfather']);
   });
+  it('removes stale previews and never checkpoints a fresh preview', async () => {
+    const preview = { ...annotation, preview: true as const };
+    const cache: WordListsV3Enrichment = { annotations: { th: { 'ตา': preview } }, glosses: {}, emojis: {} };
+    const client = {
+      loadWordListMetaDataV3: async () => fixtures,
+      loadWordListsV3: async (lang: string) => fixtures.filter(row => row.lang === lang),
+      fetchAnnotation: vi.fn(async () => preview), fetchAndGenGloss: vi.fn(), generateEmojis: vi.fn(),
+    };
+    const checkpoint = vi.fn(async (value: WordListsV3Enrichment) => {
+      expect(value.annotations.th?.['ตา']).toBeUndefined();
+    });
+    await expect(prepareWordListsV3({client, rootListId:1, focusLangs:['th'], guiLangs:['en'],
+      enrichment:cache, checkpoint})).rejects.toThrow('Missing V3 annotation');
+    expect(checkpoint).toHaveBeenCalledTimes(1);
+    expect(client.fetchAnnotation).toHaveBeenCalledTimes(1);
+    expect(client.generateEmojis).not.toHaveBeenCalled();
+  });
+
   it('rejects missing English glosses before requesting translations or emojis', async () => {
     const rows = [list(1,'en','_public',null,[],[2]),list(2,'en','Body',null,['eye','unknown']),list(3,'es','Cuerpo',2)];
     const client = {loadWordListMetaDataV3:async()=>rows,loadWordListsV3:async(lang:string)=>rows.filter(l=>l.lang===lang),

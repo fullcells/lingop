@@ -10,11 +10,12 @@ import callAnnotate_storedForOwner, {
   callAnnotateCreateLimitedAnons,
 } from "./annotation/api-client.js";
 import { convertAnnotatedEntryToAText } from "./annotation/converters.js";
+import { AnnotationRequestError, annotationFailure, requestAnnotationJson, type AnnotationRequestOptions } from "./annotation/errors.js";
+import { isAnnotatedText } from "./annotation/validation.js";
 import {
   utilsFetchAnnotation,
   type AnnotationCacheRef,
   type FetchAnnotationFetch,
-  type FetchAnnotationFetchResponse,
 } from "./annotation/fetch-annotation.js";
 import type { AnnotatedText, AnnotationEntry, AnnotationStorageFormat } from "./annotation/types.js";
 import utilsFetchLocalization, {
@@ -213,7 +214,7 @@ export type LingoDataClient = {
   ): Promise<TranslationRow | null>;
   annotationsByLangNTextCache: AnnotationCacheRef;
   /** Reads or generates annotation data for a localization. */
-  fetchAnnotation(input: { localization: Localization }): Promise<AnnotatedText | null>;
+  fetchAnnotation(input: { localization: Localization }, options?: AnnotationRequestOptions): Promise<AnnotatedText | null>;
   /**
    * Creates and session-caches an annotation that has no persistent content
    * reference. Resolves null when `text` exceeds `TRANSIENT_TEXT_LIMITS.annotation`.
@@ -225,10 +226,12 @@ export type LingoDataClient = {
   /** Rebuilds owner-scoped annotation data and refreshes the annotation cache. */
   reGenOwnerAnnotation(
     input: { localization: Localization; skipDeletionOfExisting?: boolean },
+    options?: AnnotationRequestOptions,
   ): Promise<AnnotatedText | null>;
   /** Re-runs backend annotation generation using existing stored annotation data. */
   reAnnotateWithExistingData(
     input: APIInputReAnnotate,
+    options?: AnnotationRequestOptions,
   ): Promise<AnnotationRow[] | null>;
   /** Loads and caches Supabase word_explicitations rows. */
   loadWordExplicitationsRows(): Promise<WordExplicitationsRow[]>;
@@ -502,18 +505,24 @@ function upsertAnnotationCache({
   }
 }
 
-async function readFailedResponse(
-  res: FetchAnnotationFetchResponse,
-): Promise<unknown> {
-  try {
-    return await res.json();
-  } catch {
-    try {
-      return await res.text();
-    } catch {
-      return "(could not read response body)";
-    }
+// Validate the whole acknowledgement before warming even the first cache
+// entry. The response order may differ, but every reviewed ID must be present.
+function verifiedReplacements(input: APIInputReAnnotate, data: unknown) {
+  const unconfirmed = () => new AnnotationRequestError("ANNOTATION_SAVE_UNCONFIRMED");
+  if (!Array.isArray(input.items) || !Array.isArray(data) || input.items.length !== data.length) {
+    throw unconfirmed();
   }
+  const expected = new Map(input.items.map(item => [item.id, item.lang_text]));
+  const lang = typeof input.lang === "string" ? input.lang.toLowerCase() : "";
+  return data.map((row: AnnotationRow) => {
+    if (!Number.isSafeInteger(row?.id) || !expected.has(row.id) || expected.get(row.id) !== row.lang_text ||
+        row.lang !== (lang === "mndn" ? "cmn-hant" : lang) || row.preview ||
+        !("lang_gloss" in row) || !("lang_phonetics_2" in row)) throw unconfirmed();
+    expected.delete(row.id);
+    const annotation = convertAnnotatedEntryToAText(row, "legacy");
+    if (!isAnnotatedText(annotation)) throw unconfirmed();
+    return { row, annotation };
+  });
 }
 
 function isTranslationRowArray(data: unknown): data is TranslationRow[] {
@@ -873,7 +882,7 @@ export function createManagedLingoDataClient({
     localization,
   }: {
     localization: Localization;
-  }): Promise<AnnotatedText | null> {
+  }, options?: AnnotationRequestOptions): Promise<AnnotatedText | null> {
     return utilsFetchAnnotation({
       annotationReadFormat,
       localization,
@@ -885,7 +894,7 @@ export function createManagedLingoDataClient({
         : {}),
       ...(backendTarget === undefined ? {} : { backendTarget }),
       ...(useStagingBackend === undefined ? {} : { useStagingBackend }),
-    });
+    }, options);
   }
 
   function createTransientAnnotation({
@@ -973,22 +982,12 @@ export function createManagedLingoDataClient({
   }: {
     localization: Localization;
     skipDeletionOfExisting?: boolean;
-  }): Promise<AnnotatedText | null> {
-    const ref = contentRefFromLocalization(localization);
-    if (!ref) {
-      console.error("reGenOwnerAnnotation could not derive a content ref from localization.");
-      return null;
-    }
-
-    const resolvedAccessToken = await resolveAccessToken({
-      supabaseClient: runtimeSupabaseClient,
-    });
-    if (!resolvedAccessToken) {
-      console.error("reGenOwnerAnnotation requires an access token.");
-      return null;
-    }
-
+  }, options?: AnnotationRequestOptions): Promise<AnnotatedText | null> {
     try {
+      const ref = contentRefFromLocalization(localization);
+      if (!ref) throw new AnnotationRequestError("ANNOTATION_INVALID");
+      const resolvedAccessToken = await resolveAccessToken({ supabaseClient: runtimeSupabaseClient });
+      if (!resolvedAccessToken) throw new AnnotationRequestError("ANNOTATION_ACCESS");
       const annotation = await callAnnotate_storedForOwner({
         regenerate: !skipDeletionOfExisting,
         lang: localization.l10n_lang,
@@ -1009,56 +1008,35 @@ export function createManagedLingoDataClient({
 
       return annotation;
     } catch (error) {
-      console.error("callAnnotate_storedForOwner failed", error);
-      return null;
+      return annotationFailure(error, options);
     }
   }
 
   async function reAnnotateWithExistingData(
     input: APIInputReAnnotate,
+    options?: AnnotationRequestOptions,
   ): Promise<AnnotationRow[] | null> {
-    const resolvedAccessToken = await resolveAccessToken({
-      supabaseClient: runtimeSupabaseClient,
-    });
-    if (!resolvedAccessToken) {
-      console.error("reAnnotateWithExistingData requires an access token.");
-      return null;
+    try {
+      const accessToken = await resolveAccessToken({ supabaseClient: runtimeSupabaseClient });
+      if (!accessToken) throw new AnnotationRequestError("ANNOTATION_ACCESS");
+      const requestFetch = getFetch();
+      const apiBaseUrl = getBEApiBaseUrl({ backendTarget, useStagingBackend });
+      const data = await requestAnnotationJson(() => requestFetch(`${apiBaseUrl}/api/re-annotate-with-existing-data`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${accessToken}`,
+        },
+        body: JSON.stringify(input),
+      }));
+      const results = verifiedReplacements(input, data);
+      for (const { annotation } of results) {
+        upsertAnnotationCache({ cacheRef: annotationsByLangNTextCache, annotation, insertAtFront: true });
+      }
+      return results.map(({ row }) => row);
+    } catch (error) {
+      return annotationFailure(error, options);
     }
-
-    const requestFetch = getFetch();
-    const apiBaseUrl =
-      getBEApiBaseUrl({ backendTarget, useStagingBackend });
-    const res = await requestFetch(`${apiBaseUrl}/api/re-annotate-with-existing-data`, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${resolvedAccessToken}`,
-      },
-      body: JSON.stringify(input),
-    });
-
-    if (!res.ok) {
-      console.error(
-        `External API call failed. HTTP ${res.status} - Data: ${JSON.stringify(
-          await readFailedResponse(res),
-        )}`,
-      );
-      return null;
-    }
-
-    const data = (await res.json()) as AnnotationRow[];
-    for (const row of data) {
-      const annotation = convertAnnotatedEntryToAText(row);
-      if (!annotation) continue;
-
-      upsertAnnotationCache({
-        cacheRef: annotationsByLangNTextCache,
-        annotation,
-        insertAtFront: true,
-      });
-    }
-
-    return data;
   }
 
   async function generateClientEmoji(

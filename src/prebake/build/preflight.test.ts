@@ -206,7 +206,7 @@ function makeAnnotation(lang: string, text: string): AnnotatedText {
   return {
     lang,
     lang_text: text,
-    tokens: [],
+    tokens: [{ text, isWord: 1 }],
     containsGloss: false,
     containsPhonetics: false,
     ref: { dev: "prebake" },

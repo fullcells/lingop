@@ -1,5 +1,5 @@
 import path from "node:path";
-import type { AnnotatedText } from "../../core/annotation/types.js";
+import { buildAnnotationFiles } from "../../build/annotation-files.js";
 import {
   PREBAKE_ASSET_DIRS,
   PREBAKE_DEFAULT_ASSETS_DIR,
@@ -15,8 +15,6 @@ import { readPrebakeJsonFile, writePrebakeJsonFile } from "./file-io.js";
 import type { PrebakeNeeds } from "./word-list-needs.js";
 
 const ANNOTATION_REFRESH_INTERVAL_MS = 7 * 24 * 60 * 60 * 1000;
-const ANNOTATION_BATCH_SIZE = 10;
-type PrebakedAnnotations = Record<string, AnnotatedText>;
 
 // Running full annotation refreshes during a production server start caused
 // live-server crashes in OmniAccess. Keep prebake-preflight in predev/prebuild,
@@ -48,6 +46,9 @@ export async function runPrebakeAnnotations(
   const needsFullRefresh =
     translationsWereFullyRefreshed ||
     !lastRefresh ||
+    // A previous run may have finished its translations just before an
+    // annotation request failed. Keep that refresh due until it succeeds.
+    Date.parse(metadata.translations_last_full_refresh ?? "") > lastRefresh.getTime() ||
     lastRefresh.getTime() < now.getTime() - ANNOTATION_REFRESH_INTERVAL_MS;
 
   if (needsFullRefresh) {
@@ -58,58 +59,13 @@ export async function runPrebakeAnnotations(
     );
   }
 
-  for (const [lang, texts] of Object.entries(needs.annotationsByLang)) {
-    const outPath = path.join(outputDir, `a.${lang}.json`);
-    const existing = needsFullRefresh
-      ? {}
-      : await readPrebakeJsonFile<PrebakedAnnotations>(outPath, {});
-    const textsToAnnotate = needsFullRefresh
-      ? texts
-      : texts.filter((text) => !(text in existing));
-
-    if (textsToAnnotate.length === 0) {
-      if (needsFullRefresh) writePrebakeJsonFile(outPath, {});
-      continue;
-    }
-
-    console.log(` - - Prebaking new in ${lang.toUpperCase()} …`);
-    // OmniAccess previously reset only the first language by accident. Each
-    // language has its own backend cache direction, so reset every language
-    // before its full/missing annotation batch.
-    await resetPrebakeCoreWordsCache(lang, services);
-    console.log(" - - - √ reset-core-sbwords successful …");
-
-    const newAnnotationsByText: Record<string, AnnotatedText> = {};
-    const remainingTexts = [...textsToAnnotate];
-    while (remainingTexts.length > 0) {
-      const textsBatch = remainingTexts.splice(0, ANNOTATION_BATCH_SIZE);
-      console.log(" - - - remaining to annotate:", remainingTexts.length);
-      const annotations = await annotatePrebakeTexts({
-        lang,
-        texts: textsBatch,
-        ref: { dev: "prebake" },
-        services,
-      });
-      Object.assign(
-        newAnnotationsByText,
-        Object.fromEntries(
-          annotations.map((annotation) => [annotation.lang_text, annotation]),
-        ),
-      );
-    }
-
-    console.log(
-      " - 🧁 Prebaked Annotations: Fresh Run:",
-      lang,
-      Object.keys(newAnnotationsByText),
-    );
-    const output = sortRecord(
-      needsFullRefresh
-        ? newAnnotationsByText
-        : { ...existing, ...newAnnotationsByText },
-    );
-    writePrebakeJsonFile(outPath, output);
-  }
+  await buildAnnotationFiles({
+    outputDir,
+    textsByLang: needs.annotationsByLang,
+    fullRefresh: needsFullRefresh,
+    reset: lang => resetPrebakeCoreWordsCache(lang, services),
+    annotate: (lang, texts) => annotatePrebakeTexts({ lang, texts, ref: { dev: "prebake" }, services }),
+  });
 
   if (needsFullRefresh) {
     metadata[refreshKey] = now.toISOString();
@@ -118,10 +74,4 @@ export async function runPrebakeAnnotations(
   } else {
     console.log("✅ Prebaked Annotations - Done");
   }
-}
-
-function sortRecord<T>(record: Record<string, T>): Record<string, T> {
-  return Object.fromEntries(
-    Object.entries(record).sort(([a], [b]) => a.localeCompare(b)),
-  );
 }

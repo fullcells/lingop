@@ -257,7 +257,7 @@ Lingop developers write normal `OAT("source text")`, `OAT2("source text")`, and 
 Each preflight parses each consumer source file once and shares the collected
 texts between translation and annotation preparation. Every invocation reads
 the source again, so edits are picked up without a scan-cache invalidation step.
-Translation refresh rules and annotation batch ordering are unchanged.
+OAT and Prebake stage annotation files until every requested language passes validation. An incomplete batch, preview or failed request leaves previous annotation files in place. The next run retries an unfinished refresh. Normal incremental runs reuse verified entries. Each final file rename is atomic. Translation files and V3 enrichment checkpoints have their own lifecycle.
 
 At runtime, import `OATDataProvider` and `useOAT` from `lingop/oat/react`. The provider receives `guiLang` and `focusLang` read-only plus consumer-provided `loadTranslations` and `loadStaticAnnotations` functions. Web consumers can load the generated files with `fetch`; React Native consumers can use an asset manifest or another native-compatible loader.
 
@@ -835,7 +835,7 @@ Low-level annotation API calls, `callAnnotate_storedForOwner()` remains public a
 - `updateTranslationWithHumanEdit({ id, targetText })`: updates an existing Supabase translation row's `target_text`, `created_at`, and `translator: "USER"`, then refreshes the client cache.
 - `fetchAnnotation({ localization })`: returns annotation data for a localization, using cache/Supabase/backend lookup as needed.
 - `createTransientAnnotation({ lang, text })`: creates a reference-less annotation through the limited-anonymous backend, forwarding the current session token when available and reusing the result for the lifetime of the client.
-- `reGenOwnerAnnotation({ localization, skipDeletionOfExisting? })`: deletes and rebuilds an owner-scoped annotation, then refreshes the annotation cache.
+- `reGenOwnerAnnotation({ localization, skipDeletionOfExisting? })` asks the processor to replace an annotation without deleting it first. Passing `skipDeletionOfExisting: true` requests the existing lookup-or-create behaviour. Keep previews out of other application caches.
 - `reAnnotateWithExistingData(input)`: re-runs backend annotation generation from existing stored annotation data and updates the annotation cache with the returned rows.
 - `loadWordExplicitationsRows()`: loads and caches Supabase `word_explicitations` rows.
 - `getOneWayWordExplicitations({ source_lang, source_word, target_lang })`: filters the cached word-explicitation rows into the legacy one-way shape.
@@ -914,6 +914,22 @@ Additional core helpers:
 - `getBinderDocsByMinL10nsOrder([{ doc_id, l10ns }], priorityDocIds?)`: recommends a learning order for already-loaded binder doc localization caches. It normally minimizes new words, with one narrow recurring-word exception for vocabularies above 1,000 unique l10ns. Omitted priorities default to doc `179` (for LingoTrivia); pass `[]` to disable defaults.
 - `fetchBinderDocsByMinL10nsOrder({ supabaseClient, binder_id, lang, priorityDocIds? })`: loads `cache_binder_doc_l10ns` rows for a binder/language pair and returns the same recommended ordering.
 - Low-level `loadWordExplicitationsRows({ supabaseClient })` and `getOneWayWordExplicitations(input, { supabaseClient })` remain exported for gradual migration, but app code should prefer the existing `LingoDataClient`.
+
+### Recovering from annotation errors
+
+`fetchAnnotation`, `reGenOwnerAnnotation` and `reAnnotateWithExistingData` return `null` on failure by default. Editors can pass `{ throwOnError: true }` as the second argument and handle `AnnotationRequestError` from `lingop/annotation`. For a direct annotation request, use `await annotationErrorFromResponse(response)` on a failed HTTP response. Both paths provide a stable `code` and an HTTP `status` when available.
+
+| Code | How to recover |
+| --- | --- |
+| `ANNOTATION_CONFLICT` | Reload the reviewed IDs from storage. Show the latest version or mark a deleted row as unavailable. Keep unsaved edits for comparison. |
+| `ANNOTATION_SAVE_UNCONFIRMED` | Check the saved version first. The request may have committed. Never blindly replay it. |
+| `ANNOTATION_UNAVAILABLE` or `ANNOTATION_RATE_LIMITED` | Offer a later retry. A public lookup retries an explicitly temporary failure once. |
+| `ANNOTATION_ACCESS` or `ANNOTATION_INVALID` | Check the session, permissions or request before retrying. |
+| `ANNOTATION_PREVIEW` | A temporary preview cannot confirm replacement or be written to generated content. |
+
+Reload an edited record by its ID. A cached lookup can be stale and a lookup-or-create request can recreate a missing item. For multi-batch operations retain confirmed batches, recheck the affected IDs, then resume only outstanding work. When requesting re-annotation send each item's reviewed `expected` fields alongside its ID and text to detect changes since the review began.
+
+Display-only lookups can return `preview: true`. Treat this data as temporary even when it contains usable glosses. The preview flag requires a processor version that supplies it. Existing processors without that flag cannot reliably identify older partial results.
 
 ### Word Lists V3: gradual migration
 
