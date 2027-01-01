@@ -47,6 +47,21 @@ try {
     assert.ok(await getCalendarTitleGuide("en", "Date & Time"));
     import { loadAnnotationAssets } from "lingop/annotation-assets";
     assert.equal(typeof loadAnnotationAssets, "function");
+    import { annotationColumns, convertAnnotatedEntryToAText, convertAnnotatedTokensToAEntry } from "lingop/annotation";
+    assert.equal(annotationColumns(), annotationColumns("legacy"));
+    assert.match(annotationColumns(), /lang_gloss, lang_phonetics_2/);
+    assert.match(annotationColumns("units"), /lang_units, lang_phonetics_3/);
+    const legacy = {
+      lang: "ja", lang_text: "水。", owner_id: null, ref: null,
+      lang_tokens: { texts: ["水", "。"], isWordList: [1, 0] },
+      lang_gloss: ["water", null], lang_phonetics_2: [[["水", "みず"]], null],
+    };
+    const model = convertAnnotatedEntryToAText({ ...legacy, lang_units: null, lang_phonetics_3: null });
+    assert.deepEqual(convertAnnotatedTokensToAEntry(model), legacy);
+    const units = convertAnnotatedTokensToAEntry(model, "units");
+    assert.deepEqual(units.lang_units, { glosses: legacy.lang_gloss });
+    assert.deepEqual(units.lang_phonetics_3, legacy.lang_phonetics_2);
+    assert.deepEqual(convertAnnotatedEntryToAText(units, "units"), model);
     assert.equal(typeof GlossEmoji, "function");
     assert.equal(prepareGlossEmoji("🧭⬆️", { monochrome: true })[1].text, "🡹");
     assert.match(renderGlossEmojiHTML("⬆️"), /heavy-barb-arrow/);
